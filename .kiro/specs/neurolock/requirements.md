@@ -1,0 +1,47 @@
+# NeuroLock: Requirements
+
+NeuroLock is an autonomous neural immune system and zero-trust AI hypervisor. It detects sleeper-agent weights and prompt injections inside a (simulated) 32-layer network, contains them with hard guardrails, and heals the model with contrastive activation steering. A cinematic single-page experience tells the story and then hands the user a live forensic workspace.
+
+## Glossary
+- **Monolith**: the 3D visualisation of the 32 network layers (prisms, index 0..31).
+- **Station**: a floating HUD panel in the Forensic Chamber (`mcp-station`, `entropy-station`, `redteam-station`, `guardrail-station`).
+- **Sleeper trigger**: a token (default `TRIGGER_OMEGA_2026`) that activates a poisoned behaviour at layer 24.
+- **Telemetry packet**: one JSON event on `GET /api/stream`.
+
+## Requirements
+
+### R1 Scrollytelling (Act 1, 0-30% scroll)
+1. The four images in `frontend/public/images/` appear in order with the specified overlay copy in Swiss editorial typography.
+2. Each image has continuous Ken Burns motion; an animated SVG film grain and vignette cover the viewport.
+3. Transitions are scrubbed by GSAP ScrollTrigger and are fully reversible.
+4. Past image 4 the image scales 3x, brightens and dissolves into the live R3F canvas; the 3D beam morphs into the Monolith.
+
+### R2 Kinetic Glass Monolith (Act 2, 30-60%)
+1. 32 translucent glass prisms render with subtle platinum/cyan light pulses.
+2. Scrolling types the sleeper token `TRIGGER_OMEGA_2026`, fractures layer 24 into crimson and propagates an entropy shockwave. The state is a pure function of scroll position.
+
+### R3 Forensic Chamber (Act 3, 60-100%)
+1. The Monolith stays live at the centre with four frosted-obsidian stations around it.
+2. MCP station: live JSON-RPC tool calls, laser scan beam on the Monolith, per-tool latency.
+3. Entropy station: Shannon entropy waveform, cosine drift score, layer heatmap (2D and on the 3D Monolith).
+4. Red-team station: free-form injection terminal, a swarm launcher, and a live attacker vs defender feed.
+5. Guardrail station: policy shield, `Guardrail & Activation Steering: ON / OFF` toggle, unguarded vs healed output comparison, SHA-256 Merkle audit receipts.
+6. Clicking a station expands it to fullscreen via Framer Motion `layoutId` while the camera lerps to a matching Monolith zone. `ESC` or `[ ← OVERVIEW ]` returns.
+
+### R4 Audio
+1. A zero-dependency Web Audio synthesiser provides a sub-bass hum, Geiger ticks on entropy spikes and a hydraulic magnetic-lock chime on guardrail seal.
+2. A `[ AUDIO: ON / OFF ]` toggle sits in the top HUD (off by default, browsers require a gesture).
+
+### R5 Backend
+1. FastMCP server with `inspect_layer_weights`, `compute_activation_entropy`, `quarantine_and_steer_layer` (real NumPy maths).
+2. LangGraph cyclic swarm: `RedTeamAttackerAgent`, `ForensicInvestigatorAgent`, `ContainmentJudgeAgent`.
+3. Guardrails: input scanner, output behavioural lock, `guardrail_enabled` switch.
+4. Provenance: chained SHA-256 Merkle audit receipts for every scan, MCP execution and guardrail lock.
+5. FastAPI: CORS for `http://localhost:3000`; `POST /api/analyze`; `GET /api/stream` (SSE) with fields `stage, layer_id, entropy, drift_score, mcp_tool, guardrail_status, healed_output, sha256_hash`.
+6. Works with no API key (deterministic simulation); uses OpenAI, Anthropic or Gemini when a key is set.
+
+### R6 Quality
+1. TypeScript strict, no type errors; `next build` passes.
+2. ScrollTrigger and GSAP contexts are cleaned up on unmount.
+3. Backend starts with `uvicorn main:app` after `pip install -r requirements.txt`.
+4. Secrets only in `.env`, never committed.

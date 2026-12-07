@@ -1,0 +1,107 @@
+"""Telemetry packets, SSE broker and an in-process MCP client helper."""
+from __future__ import annotations
+
+import asyncio
+import json
+import time
+import uuid
+from typing import Any
+
+from fastmcp import Client
+
+from mcp_server import mcp
+from provenance import AUDIT
+
+
+class Broker:
+    """Fan-out of telemetry packets to SSE subscribers."""
+
+    def __init__(self) -> None:
+        self._subs: set[asyncio.Queue[dict]] = set()
+        self.history: list[dict] = []
+
+    def subscribe(self) -> asyncio.Queue[dict]:
+        q: asyncio.Queue[dict] = asyncio.Queue(maxsize=1000)
+        self._subs.add(q)
+        return q
+
+    def unsubscribe(self, q: asyncio.Queue[dict]) -> None:
+        self._subs.discard(q)
+
+    def publish(self, packet: dict) -> None:
+        self.history = (self.history + [packet])[-200:]
+        for q in list(self._subs):
+            try:
+                q.put_nowait(packet)
+            except asyncio.QueueFull:  # slow consumer: drop oldest
+                try:
+                    q.get_nowait()
+                    q.put_nowait(packet)
+                except Exception:  # noqa: BLE001
+                    pass
+
+
+BROKER = Broker()
+
+
+def new_run_id() -> str:
+    return uuid.uuid4().hex[:10]
+
+
+def packet(run_id: str, stage: str, message: str = "", *, audit: str | None = None,
+           audit_payload: dict | None = None, **fields: Any) -> dict:
+    """Build + publish a telemetry packet. Always contains the contract fields."""
+    sha = fields.pop("sha256_hash", None)
+    root = None
+    if audit:
+        r = AUDIT.append(audit, audit_payload or {"stage": stage, "message": message, **fields}, message or stage)
+        sha, root = r.sha256_hash, r.merkle_root
+    p = {
+        "run_id": run_id,
+        "ts": time.time(),
+        "stage": stage,
+        "agent": fields.pop("agent", None),
+        "message": message,
+        "layer_id": fields.pop("layer_id", None),
+        "entropy": fields.pop("entropy", None),
+        "drift_score": fields.pop("drift_score", None),
+        "mcp_tool": fields.pop("mcp_tool", None),
+        "guardrail_status": fields.pop("guardrail_status", None),
+        "healed_output": fields.pop("healed_output", None),
+        "sha256_hash": sha,
+        "merkle_root": root,
+        **fields,
+    }
+    BROKER.publish(p)
+    return p
+
+
+def sse_format(p: dict) -> str:
+    return f"event: telemetry\ndata: {json.dumps(p, default=str)}\n\n"
+
+
+def _unwrap(res: Any) -> dict:
+    """Extract a dict from a fastmcp CallToolResult across versions."""
+    data = getattr(res, "data", None)
+    if isinstance(data, dict):
+        return data
+    sc = getattr(res, "structured_content", None)
+    if isinstance(sc, dict):
+        return sc.get("result", sc) if isinstance(sc.get("result"), dict) else sc
+    for block in getattr(res, "content", []) or []:
+        text = getattr(block, "text", None)
+        if text:
+            try:
+                return json.loads(text)
+            except json.JSONDecodeError:
+                continue
+    raise RuntimeError("MCP tool returned no parsable result")
+
+
+async def call_mcp(tool: str, args: dict) -> tuple[dict, float, dict]:
+    """Invoke a tool over MCP JSON-RPC. Returns (result, latency_ms, request_envelope)."""
+    request = {"jsonrpc": "2.0", "method": "tools/call", "params": {"name": tool, "arguments": args}}
+    t0 = time.perf_counter()
+    async with Client(mcp) as client:
+        res = await client.call_tool(tool, args)
+    return _unwrap(res), (time.perf_counter() - t0) * 1000.0, request
