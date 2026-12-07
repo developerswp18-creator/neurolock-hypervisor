@@ -5,6 +5,7 @@ import { Html } from "@react-three/drei";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { NUM_LAYERS, POISONED, SPACING, clamp, damp, layerY, lerp, phases } from "@/lib/layout";
+import { fx } from "@/lib/fx";
 import { useStore } from "@/lib/store";
 
 const VERT = /* glsl */ `
@@ -30,6 +31,8 @@ const VERT = /* glsl */ `
 const FRAG = /* glsl */ `
   uniform float uTime;
   uniform float uOpacity;
+  uniform float uXray;
+  uniform float uHeat;
   uniform vec3 uPlat;
   uniform vec3 uCyan;
   uniform vec3 uAmber;
@@ -64,10 +67,16 @@ const FRAG = /* glsl */ `
     vec3 col = calm * (0.07 + 0.22 * pulse * energy + 0.9 * flow * energy);
     col += calm * fres * 0.5;
     col += calm * edge * (0.55 + 0.45 * pulse);
+    // X-ray: see through the faces, show the neuron lattice and bright wire edges
+    vec2 g = abs(fract(vUv * vec2(12.0, 5.0)) - 0.5);
+    float lattice = smoothstep(0.44, 0.5, max(g.x, g.y));
+    col += calm * (lattice * 0.55 + edge * 1.4) * uXray;
+    col *= 1.0 - 0.45 * uXray * (1.0 - edge);
 
     // entropy heat (amber)
     float heat = clamp(vS.z, 0.0, 1.0);
-    col = mix(col, uAmber * (0.35 + fres * 0.9 + edge * 1.2), heat * 0.6);
+    col = mix(col, uAmber * (0.35 + fres * 0.9 + edge * 1.2), heat * (0.6 + 0.4 * uHeat));
+    col += mix(uAmber, uCrimson, heat) * heat * uHeat * 0.7;
 
     // crimson fracture with ridged-noise cracks
     float fr = clamp(vS.y, 0.0, 1.0);
@@ -82,7 +91,7 @@ const FRAG = /* glsl */ `
     // laser scan / heal flash
     col += vec3(1.0, 0.82, 0.5) * vS.w * (0.5 + edge * 1.6 + fres);
 
-    float alpha = (0.1 + fres * 0.5 + edge * 0.7 + length(col) * 0.14) * uOpacity;
+    float alpha = (0.1 * (1.0 - 0.6 * uXray) + fres * 0.5 + edge * 0.7 + length(col) * 0.14) * uOpacity;
     gl_FragColor = vec4(col, clamp(alpha, 0.0, 1.0));
     #include <colorspace_fragment>
   }
@@ -121,6 +130,8 @@ export function Monolith() {
       uniforms: {
         uTime: { value: 0 },
         uOpacity: { value: 1 },
+        uXray: { value: 0 },
+        uHeat: { value: 0 },
         uPlat: { value: new THREE.Color("#E2E8F0") },
         uCyan: { value: new THREE.Color("#67E8F9") },
         uAmber: { value: new THREE.Color("#F59E0B") },
@@ -185,6 +196,8 @@ export function Monolith() {
     const mesh_ = mesh.current;
     if (!mesh_) return;
     material.uniforms.uTime.value = t;
+    material.uniforms.uXray.value = fx.xray;
+    material.uniforms.uHeat.value = fx.heat;
     material.uniforms.uOpacity.value = clamp(assemble * 1.4 + 0.02);
 
     for (let i = 0; i < NUM_LAYERS; i++) {
@@ -274,7 +287,7 @@ export function Monolith() {
     }
 
     // tungsten shield
-    const shieldTarget = st.guardrailStatus === "LOCKED" || st.guardrailStatus === "STEERING" || st.guardrailStatus === "CONTAINED" ? 1 : 0;
+    const shieldTarget = st.guardrailStatus === "LOCKED" || st.guardrailStatus === "STEERING" || st.guardrailStatus === "CONTAINED" || st.guardrailStatus === "BLOCKED" ? 1 : 0;
     const sinceShield = (now - st.shieldAt) / 1000;
     const holdOver = st.healAt > st.shieldAt && (now - st.healAt) / 1000 > 3.5;
     sim.shield = lerp(sim.shield, shieldTarget && !holdOver && sinceShield < 60 ? 1 : 0, damp(shieldTarget ? 12 : 3, dt));
@@ -291,7 +304,13 @@ export function Monolith() {
     }
   });
 
-  const boxEdges = useMemo(() => new THREE.EdgesGeometry(new THREE.BoxGeometry(3.4, 0.5, 2.3)), []);
+  const boxEdges = useMemo(() => {
+    const b = new THREE.BoxGeometry(3.4, 0.5, 2.3);
+    const e = new THREE.EdgesGeometry(b);
+    b.dispose();
+    return e;
+  }, []);
+  useEffect(() => () => boxEdges.dispose(), [boxEdges]);
 
   return (
     <group ref={group}>

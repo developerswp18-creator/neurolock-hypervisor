@@ -12,6 +12,7 @@ import { Act1 } from "./Act1";
 import { Act2Overlay } from "./Act2Overlay";
 import { Chamber } from "./Chamber";
 import { FilmGrain } from "./FilmGrain";
+import { DemoCaptions, VerdictBanner } from "./Overlays";
 import { TopBar } from "./TopBar";
 
 const Scene = dynamic(() => import("./Scene"), { ssr: false });
@@ -90,7 +91,9 @@ export default function Experience() {
       <Act2Overlay />
       <Chamber />
       <FilmGrain />
+      <VerdictBanner />
       <TopBar />
+      <DemoCaptions />
       {/* scroll length: Act I 0-30%, Act II 30-60%, Act III 60-100% */}
       <div ref={spacer} style={{ height: "1000vh" }} aria-hidden />
     </main>

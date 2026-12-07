@@ -3,9 +3,150 @@ export type StationId = "mcp-station" | "entropy-station" | "redteam-station" | 
 export type Stage =
   | "hello" | "scan_start" | "input_scan" | "mcp_call" | "anomaly" | "fracture" | "shockwave"
   | "guardrail_lock" | "steering" | "healed" | "hijack" | "attacker" | "investigator" | "judge"
-  | "complete" | "complete_check" | "error";
+  | "complete" | "complete_check" | "error" | "artifact_scan" | "scan_sweep" | "artifact_finding"
+  | "artifact_verdict" | "firewall" | "microvm" | "syscall";
+
+export type Target = "weights" | "mcp" | "agent";
+export type BannerLevel = "safe" | "warn" | "critical" | "neutralized";
+
+export interface Banner {
+  level: BannerLevel;
+  headline: string;
+  detail: string;
+}
+
+export interface Syscall {
+  seq: number;
+  ts_ns: number;
+  pid: number;
+  comm: string;
+  syscall: string;
+  args: string;
+  ret: string;
+  hook: string;
+  verdict: "ALLOW" | "TRAP" | "DENY" | "EXPOSED";
+  note: string;
+  simulated: boolean;
+}
+
+export interface VmInfo {
+  id: string;
+  engine: string;
+  kernel: string;
+  vcpus: number;
+  mem_mib: number;
+  rootfs: string;
+  net: string;
+  seccomp: string;
+  jailer: string;
+  boot_ms: number;
+  enforced: boolean;
+}
+
+export interface VmSummary {
+  vm_id: string;
+  syscalls_traced: number;
+  denied: number;
+  trapped: number;
+  exposed: number;
+  exfiltration_attempts: number;
+  exfiltrations_blocked: number;
+  exfiltrations_succeeded: number;
+  bytes_egressed: number;
+  host_files_touched: number;
+  teardown_ms: number;
+  isolation: string;
+  simulated: boolean;
+}
+
+export interface ScanFinding {
+  id: string;
+  severity: "info" | "low" | "medium" | "high" | "critical";
+  title: string;
+  detail: string;
+  evidence: string;
+  location: string;
+}
+
+export interface TensorStat {
+  name: string;
+  dtype: string;
+  shape: number[];
+  n?: number;
+  mean?: number;
+  std?: number;
+  kurtosis?: number;
+  max_abs_z?: number;
+  extreme_count?: number;
+  flagged?: boolean;
+  histogram?: { range: [number, number]; counts: number[] };
+}
+
+export interface AstNodeInfo {
+  line: number;
+  kind: string;
+  snippet: string;
+}
+
+export interface ScanReport {
+  filename: string;
+  size: number;
+  sha256: string;
+  artifact_type: string;
+  target: Target;
+  methods: string[];
+  risk_score: number;
+  verdict: "SAFE" | "SUSPICIOUS" | "MALICIOUS";
+  banner: Banner;
+  findings: ScanFinding[];
+  indicators: { kind: string; value: string }[];
+  stats: {
+    tensor_stats?: TensorStat[];
+    tensors?: number;
+    parameters?: number;
+    opcodes?: Record<string, number>;
+    ast?: { nodes: AstNodeInfo[]; lines: number; lexical?: boolean; reads_secrets?: boolean; network_sink?: boolean };
+    tool_hashes?: Record<string, string>;
+    servers?: number;
+    tools?: number;
+    [k: string]: unknown;
+  };
+  duration_ms: number;
+}
+
+export interface FirewallResult {
+  decision: "ALLOW" | "BLOCK";
+  rules: string[];
+  reasons: string[];
+  warnings: string[];
+  intent: string;
+  tool: string;
+  arguments: Record<string, unknown>;
+  granted: string[];
+  requested: string[];
+  hosts_contacted: string[];
+  sensitive_paths: string[];
+  latency_ms: number;
+  banner: Banner;
+  enforced?: boolean;
+  blocked?: boolean;
+  check_ms?: number;
+  ts?: number;
+}
 
 export interface Telemetry {
+  banner?: Banner;
+  syscall?: Syscall;
+  vm?: VmInfo;
+  summary?: VmSummary;
+  phase?: string;
+  firewall?: FirewallResult;
+  finding?: ScanFinding;
+  report?: ScanReport;
+  target?: string;
+  filename?: string;
+  simulated?: boolean;
+  exposed_exfiltrations?: number;
   run_id?: string;
   ts?: number;
   stage: Stage | string;

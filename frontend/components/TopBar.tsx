@@ -1,6 +1,7 @@
 "use client";
 
 import { useStore } from "@/lib/store";
+import { startDemo, stopDemo } from "@/lib/demo";
 import { sound } from "@/lib/soundEngine";
 import { Led } from "./ui";
 
@@ -12,6 +13,8 @@ export function TopBar() {
   const provider = useStore((s) => s.llmProvider);
   const audioOn = useStore((s) => s.audioOn);
   const setAudio = useStore((s) => s.setAudio);
+  const demoActive = useStore((s) => s.demo.active);
+  const armed = useStore((s) => s.guardrailEnabled);
 
   const toggleAudio = async () => {
     if (audioOn) {
@@ -36,10 +39,22 @@ export function TopBar() {
           <span className="hidden text-platinum/40 md:inline">{act(p)}</span>
         </div>
         <div className="flex items-center gap-3 md:gap-5">
-          <span className="hidden items-center gap-2 md:flex" title={`LLM: ${provider}`}>
-            <Led on={backend === "online"} color={backend === "online" ? "#67E8F9" : "#EF4444"} pulse={backend === "connecting"} />
-            {backend === "online" ? `API · ${provider}` : backend === "connecting" ? "connecting" : "API offline"}
+          <span className="hidden items-center gap-2 md:flex" title={`LLM: ${provider}`} role="status">
+            <Led on={backend === "online"} color={backend === "online" ? (armed ? "#67E8F9" : "#F59E0B") : "#EF4444"} pulse={backend === "connecting"} />
+            {backend === "online"
+              ? armed
+                ? "API · LIVE (HYPERVISOR ARMED)"
+                : "API · LIVE (GUARDRAIL OFF)"
+              : backend === "connecting"
+                ? "API · CONNECTING…"
+                : "API · OFFLINE · RETRYING"}
           </span>
+          <button
+            onClick={() => (demoActive ? stopDemo() : void startDemo())}
+            className={`border px-2 py-1 transition-colors ${demoActive ? "border-crimson text-crimson" : "border-amber/60 text-amber hover:bg-amber/10"}`}
+          >
+            {demoActive ? "[ ■ stop demo ]" : "[ ▶ auto judge demo ]"}
+          </button>
           {p < 0.8 && (
             <button onClick={skip} className="transition-colors hover:text-amber">
               [ skip → chamber ]

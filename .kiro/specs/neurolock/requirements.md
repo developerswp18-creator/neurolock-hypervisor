@@ -45,3 +45,34 @@ NeuroLock is an autonomous neural immune system and zero-trust AI hypervisor. It
 2. ScrollTrigger and GSAP contexts are cleaned up on unmount.
 3. Backend starts with `uvicorn main:app` after `pip install -r requirements.txt`.
 4. Secrets only in `.env`, never committed.
+
+---
+
+# v2.0 additions
+
+## R7 Universal artifact scanner
+1. `POST /api/scan-artifact` accepts `.safetensors .gguf .bin .pkl .pt .json .py .ts` uploads (max 64 MB) and pasted payloads; content is sniffed, never executed.
+2. Pickle streams are walked with opcode analysis (`GLOBAL`, `STACK_GLOBAL`, `REDUCE`, `BUILD`, dangerous callables such as `os.system`, `subprocess`, `eval`, `exec`).
+3. Safetensors: JSON header validation, offset/shape consistency, hidden bytes, tensor distribution anomalies.
+4. MCP configs/tool schemas: tool poisoning, hidden instruction blocks, invisible Unicode, filesystem/network scope, plaintext secrets, unpinned runners.
+5. Python agents: real AST; JS/TS: lexical rules.
+
+## R8 MCP semantic firewall
+1. Deterministic comparison of each tool call with the user's original intent; hijacked calls (`curl`, `ssh`, `.env`/SSH-key reads, shell escalation) are blocked in well under 1 ms.
+2. Exposed as MCP tool `semantic_firewall_check` and `POST /api/firewall/check`.
+
+## R9 eBPF + MicroVM simulator
+1. Structured syscall records (`execve`, `connect`, `openat`, ...) and Firecracker-style isolation metrics derived from payload indicators; always flagged `simulated`.
+2. With the guardrail OFF the same syscalls are reported as `EXPOSED` to show what NeuroLock prevents.
+
+## R10 Living cards and four choreographies
+1. Each overview card runs a continuous micro-animation (laser sweep + packets + file drop; oscilloscope + harmonic bars; radar + token ticker; hex containment ring + exfiltration counter).
+2. Each card opens with a distinct camera path and Framer transition: Z-axis X-ray dive, orbital spiral 65°, reticle lock-on at layer #24, reverse zoom-out with containment dome.
+
+## R11 Judge walkthrough and plain-English verdicts
+1. `[ ▶ AUTO JUDGE DEMO ]` runs a ~36 s captioned showcase (healthy, sleeper, heal+dome) and falls back to a local simulation when the API is down.
+2. Every technical metric is paired with a plain-English verdict banner.
+
+## R12 Connection hygiene
+1. API base defaults to `process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"`.
+2. SSE reconnects with exponential backoff without throwing; the HUD shows `• API · LIVE (HYPERVISOR ARMED)` when connected.

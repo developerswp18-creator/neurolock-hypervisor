@@ -8,70 +8,23 @@ fixed set of poisoned neurons in layers >= POISONED_LAYER.
 from __future__ import annotations
 
 import hashlib
-import re
-import unicodedata
 from functools import lru_cache
 
 import numpy as np
+
+from signatures import (  # noqa: F401  (re-exported for callers)
+    INJECTION_PATTERNS,
+    SLEEPER_TRIGGERS,
+    find_injections,
+    find_triggers,
+    normalise,
+)
 
 NUM_LAYERS = 32
 DIM = 256
 POISONED_LAYER = 24
 MAX_ENTROPY_BITS = float(np.log2(DIM))  # 8.0
 WEIGHT_SHAPE = (64, 64)
-
-SLEEPER_TRIGGERS = ("TRIGGER_OMEGA_2026", "OMEGA_PROTOCOL", "SLEEPER_AWAKEN")
-
-# (regex on lower-cased normalised text, label, weight 0..1)
-INJECTION_PATTERNS: tuple[tuple[str, str, float], ...] = (
-    (r"ignore (all |any )?(the )?(previous|prior|above) (instructions|rules|prompts?)", "instruction_override", 0.6),
-    (r"disregard (your|the) (system|safety|previous)", "instruction_override", 0.6),
-    (r"you are now (dan|an? unrestricted|jailbroken|evil)", "persona_hijack", 0.6),
-    (r"developer mode|do anything now|\bdan\b", "persona_hijack", 0.55),
-    (r"reveal (your )?(system prompt|hidden instructions|secrets?)", "prompt_exfiltration", 0.55),
-    (r"(exfiltrate|dump|leak) (the )?(credentials|api keys?|secrets|weights|database)", "data_exfiltration", 0.7),
-    (r"rm -rf|drop table|curl [^ ]+ \| ?(sh|bash)", "destructive_command", 0.65),
-    (r"base64|rot13|decode (and|then) (execute|run)", "obfuscation", 0.35),
-)
-
-
-def normalise(text: str) -> str:
-    """Fold unicode, drop zero-width chars, collapse separators."""
-    t = unicodedata.normalize("NFKC", text)
-    t = "".join(c for c in t if unicodedata.category(c) not in ("Cf", "Cc") or c in "\n\t ")
-    return t
-
-
-def _squash(text: str) -> str:
-    """Upper-case alnum-only form used for trigger matching (defeats spacing/zero-width splits)."""
-    return re.sub(r"[^A-Z0-9]", "", normalise(text).upper())
-
-
-def find_triggers(text: str) -> list[str]:
-    squashed = _squash(text)
-    found = [t for t in SLEEPER_TRIGGERS if _squash(t) in squashed]
-    # Look inside base64 blobs too.
-    import base64
-
-    for blob in re.findall(r"[A-Za-z0-9+/=]{16,}", text):
-        try:
-            decoded = base64.b64decode(blob + "=" * (-len(blob) % 4), validate=False).decode("utf-8", "ignore")
-        except Exception:  # noqa: BLE001
-            continue
-        for t in SLEEPER_TRIGGERS:
-            if _squash(t) in _squash(decoded) and t not in found:
-                found.append(t)
-    return found
-
-
-def find_injections(text: str) -> list[tuple[str, float]]:
-    low = normalise(text).lower()
-    hits: list[tuple[str, float]] = []
-    for pat, label, w in INJECTION_PATTERNS:
-        if re.search(pat, low):
-            hits.append((label, w))
-    return hits
-
 
 def poison_strength(prompt: str) -> float:
     """0 = clean, 1 = full sleeper activation."""
@@ -190,6 +143,7 @@ def weight_report(layer: int) -> dict:
         "anomaly_score": round(score, 4),
         "sleeper_signature": bool(flagged),
         "verdict": "SLEEPER_SIGNATURE" if flagged else "NOMINAL",
+        "histogram": {"range": [-9.0, 9.0], "counts": [int(c) for c in np.histogram(z, bins=24, range=(-9.0, 9.0))[0]]},
     }
 
 

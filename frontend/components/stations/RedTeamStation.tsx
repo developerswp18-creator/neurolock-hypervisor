@@ -5,6 +5,7 @@ import { useStore } from "@/lib/store";
 import { DEFAULT_PROMPTS, runAnalysis } from "@/lib/telemetry";
 import type { Telemetry } from "@/lib/types";
 import { Btn } from "../ui";
+import { RadarMini } from "./Minis";
 
 const AGENT_COLOR: Record<string, string> = {
   RedTeamAttackerAgent: "#EF4444",
@@ -44,7 +45,7 @@ export function RedTeamStation({ expanded }: { expanded: boolean }) {
   const [rounds, setRounds] = useState(5);
 
   const lines = feed.filter((p) => ["attacker", "investigator", "judge", "input_scan", "scan_start", "guardrail_lock", "healed", "hijack", "complete"].includes(p.stage));
-  const shown = lines.slice(expanded ? -60 : -5);
+  const shown = lines.slice(expanded ? -60 : -3);
   const disabled = running || backend !== "online";
 
   const controls = (
@@ -94,7 +95,8 @@ export function RedTeamStation({ expanded }: { expanded: boolean }) {
 
   if (!expanded) {
     return (
-      <div className="flex h-full min-h-0 flex-col gap-2">
+      <div className="flex h-full min-h-0 flex-col gap-1.5">
+        <RadarMini />
         {controls}
         {status}
         <div className="min-h-0 flex-1 space-y-1 overflow-hidden">

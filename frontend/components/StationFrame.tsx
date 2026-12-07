@@ -1,9 +1,10 @@
 "use client";
 
-import { motion } from "framer-motion";
+import { motion, type TargetAndTransition, type Transition } from "framer-motion";
 import type { ReactNode } from "react";
 import { useStore } from "@/lib/store";
 import type { StationId } from "@/lib/types";
+import { Reticle } from "./Overlays";
 import { Led } from "./ui";
 
 export interface StationMeta {
@@ -15,13 +16,42 @@ export interface StationMeta {
 }
 
 export const STATIONS: StationMeta[] = [
-  { id: "mcp-station", code: "01", title: "MCP SWARM TELEMETRY", zone: "SCAN ZONE · LAYERS 0–31 · LASER SWEEP", accent: "#67E8F9" },
-  { id: "entropy-station", code: "02", title: "ACTIVATION & ENTROPY MATRIX", zone: "FULL STACK · ENTROPY HEATMAP", accent: "#F59E0B" },
-  { id: "redteam-station", code: "03", title: "AUTONOMOUS RED-TEAM ARENA", zone: "ATTACK SURFACE · LAYER #24", accent: "#EF4444" },
-  { id: "guardrail-station", code: "04", title: "GUARDRAIL & SELF-HEALING VAULT", zone: "CONTAINMENT · LAYER #24", accent: "#E2E8F0" },
+  { id: "mcp-station", code: "01", title: "UNIVERSAL SCANNER & MCP SEMANTIC FIREWALL", zone: "Z-AXIS CORE X-RAY DIVE · INSIDE THE MONOLITH", accent: "#67E8F9" },
+  { id: "entropy-station", code: "02", title: "ACTIVATION & ENTROPY MATRIX", zone: "ORBITAL SPIRAL · 65° · ALL 32 LAYERS", accent: "#F59E0B" },
+  { id: "redteam-station", code: "03", title: "AUTONOMOUS RED-TEAM ARENA", zone: "TACTICAL RETICLE LOCK-ON · LAYER #24", accent: "#EF4444" },
+  { id: "guardrail-station", code: "04", title: "GUARDRAIL, eBPF KERNEL & MICROVM VAULT", zone: "REVERSE ZOOM-OUT · CONTAINMENT DOME", accent: "#E2E8F0" },
 ];
 
-const SPRING = { type: "spring", stiffness: 210, damping: 30, mass: 0.9 } as const;
+/** Each card opens with its own spatial transition (the camera choreography is in Scene.tsx). */
+const LAYOUT_T: Record<StationId, Transition> = {
+  "mcp-station": { type: "tween", duration: 1.0, ease: [0.64, 0, 0.78, 0] }, // slow ease-in: a dive
+  "entropy-station": { type: "spring", stiffness: 85, damping: 17, mass: 1 }, // swingy: an orbit
+  "redteam-station": { type: "spring", stiffness: 520, damping: 38 }, // snap: a lock-on
+  "guardrail-station": { type: "tween", duration: 1.4, ease: [0.22, 1, 0.36, 1] }, // long settle: a pull-back
+};
+
+const ENTER: Record<StationId, { initial: TargetAndTransition; animate: TargetAndTransition; transition: Transition }> = {
+  "mcp-station": {
+    initial: { opacity: 0, clipPath: "circle(0% at 50% 50%)" },
+    animate: { opacity: 1, clipPath: "circle(150% at 50% 50%)" },
+    transition: { duration: 0.95, delay: 0.2, ease: [0.4, 0, 0.2, 1] },
+  },
+  "entropy-station": {
+    initial: { opacity: 0, rotate: -5, scale: 0.9 },
+    animate: { opacity: 1, rotate: 0, scale: 1 },
+    transition: { type: "spring", stiffness: 90, damping: 18, delay: 0.3 },
+  },
+  "redteam-station": {
+    initial: { opacity: 0, scale: 1.18 },
+    animate: { opacity: 1, scale: 1 },
+    transition: { type: "spring", stiffness: 520, damping: 34, delay: 0.08 },
+  },
+  "guardrail-station": {
+    initial: { opacity: 0, scale: 0.88 },
+    animate: { opacity: 1, scale: 1 },
+    transition: { duration: 1.2, delay: 0.35, ease: [0.16, 1, 0.3, 1] },
+  },
+};
 
 /** Compact floating HUD card. Shares `layoutId` with the expanded view so Framer morphs between them. */
 export function StationCard({ meta, children }: { meta: StationMeta; children: ReactNode }) {
@@ -33,7 +63,7 @@ export function StationCard({ meta, children }: { meta: StationMeta; children: R
   return (
     <motion.div
       layoutId={`station-${meta.id}`}
-      transition={SPRING}
+      transition={LAYOUT_T[meta.id]}
       onClick={(e) => {
         if ((e.target as HTMLElement).closest("[data-nofocus]")) return;
         setFocus(meta.id);
@@ -68,14 +98,15 @@ export function StationExpanded({ meta, children }: { meta: StationMeta; childre
   return (
     <motion.div
       layoutId={`station-${meta.id}`}
-      transition={SPRING}
+      transition={LAYOUT_T[meta.id]}
       className="fixed inset-0 z-40 overflow-hidden bg-obsidian/70 backdrop-blur-[6px]"
       style={{ borderRadius: 0 }}
       exit={{ opacity: 0, transition: { duration: 0.25 } }}
     >
+      {meta.id === "redteam-station" && <Reticle />}
       <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1, transition: { delay: 0.28, duration: 0.3 } }}
+        initial={ENTER[meta.id].initial}
+        animate={{ ...ENTER[meta.id].animate, transition: ENTER[meta.id].transition }}
         exit={{ opacity: 0, transition: { duration: 0.1 } }}
         className="grid h-full grid-cols-1 gap-6 px-[3vw] pb-[4vh] pt-[11vh] lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]"
       >

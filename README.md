@@ -1,11 +1,18 @@
-# NeuroLock
+# NeuroLock v2.0
 
-**Autonomous Neural Immune System & Zero-Trust AI Hypervisor.**
-NeuroLock finds sleeper-agent weights and prompt injections inside a 32-layer network, locks them behind hard guardrails, and heals the poisoned layer with contrastive activation steering. Every step is hashed into a Merkle audit chain.
+**Autonomous Neural Immune System & Universal Zero-Trust AI Hypervisor.**
 
-The UI is one continuous scroll: four macro photographs, an optical morph into a live 3D glass Monolith, then a four-station forensic workspace.
+NeuroLock protects three kinds of AI assets with one pipeline:
 
-> **Status note.** The model under inspection is a *simulated* 32-layer network (deterministic NumPy activations and weights with an implanted sleeper at layer 24). The forensic maths (Shannon entropy, cosine drift, kurtosis/spectral weight statistics, steering) is computed for real. See [What is real](#what-is-real-and-what-is-simulated).
+| Target | What it inspects | How |
+|---|---|---|
+| **Model weights** (`.safetensors` `.gguf` `.bin` `.pkl` `.pt`) | Hidden code, implanted sleeper weights | Real binary forensics: pickle opcode walk (never unpickled), safetensors header/offset audit, tensor distribution statistics, GGUF metadata and chat-template injection |
+| **MCP tool servers** (Claude Desktop, Cursor, Windsurf configs and tool schemas) | Tool poisoning, hidden instructions, unsafe scopes, plaintext secrets | JSON parse + pattern, hidden-Unicode decode and scope audit, plus a deterministic **semantic firewall** that compares each tool call with the user's original intent |
+| **Live autonomous agents** (`.py` `.ts` scripts and their tool-call stream) | Credential exfiltration, remote code execution | Real Python `ast` analysis, taint-lite (secret read + network sink), and the same semantic firewall |
+
+Anything that gets through is trapped in a (simulated) eBPF-traced MicroVM, the poisoned layer is healed with contrastive activation steering, and every step is sealed in a SHA-256 Merkle audit chain.
+
+> **Status note.** The scanner, firewall, entropy/drift maths, steering, LangGraph swarm and Merkle chain are real code. Three things are simulated and labelled `simulated` in the UI and in every packet: the 32-layer model under inspection (seeded NumPy tensors with a planted sleeper at layer 24), the eBPF/MicroVM kernel telemetry, and the unprotected "hijack" text. See [What is real](#what-is-real-and-what-is-simulated).
 
 ---
 
@@ -15,30 +22,35 @@ The UI is one continuous scroll: four macro photographs, an optical morph into a
 flowchart LR
   subgraph Browser["Next.js 15 (frontend/)"]
     S[GSAP ScrollTrigger<br/>Act I-III] --> ST[(zustand store)]
-    ST --> R3F[R3F Monolith + CameraRig]
-    ST --> HUD[Framer Motion stations<br/>layoutId zoom]
+    ST --> R3F[R3F Monolith · X-ray · heat column · dome<br/>4 camera choreographies]
+    ST --> HUD[Framer Motion stations<br/>layoutId zoom + living cards]
     ST --> AU[WebAudio soundEngine]
+    DEMO[Auto Judge Demo] --> ST
   end
   subgraph API["FastAPI (backend/)"]
-    A[POST /api/analyze] --> P[pipeline.py / agents.py]
+    UP[POST /api/scan-artifact] --> SC[scanner.py<br/>binary + AST forensics]
+    A[POST /api/analyze] --> P[pipeline.py / agents.py<br/>LangGraph swarm]
     P --> G[guardrails.py]
-    P -->|in-process JSON-RPC| M[mcp_server.py FastMCP]
+    P -->|JSON-RPC| M[mcp_server.py FastMCP<br/>4 tools incl. semantic firewall]
     M --> F[forensics.py NumPy]
+    M --> FW[firewall.py]
+    P --> SB[sandbox.py + telemetry.py<br/>eBPF / MicroVM simulator]
+    SC --> SB
     P --> PR[provenance.py Merkle chain]
     P --> B[Broker]
+    SC --> B
     B --> SSE[GET /api/stream SSE]
   end
-  HUD -- analyze / mcp call --> A
+  HUD -- upload / analyze / firewall --> UP
   SSE -- telemetry packets --> ST
 ```
 
 ```
- scroll ──▶ ScrollTrigger ──▶ store.progress ─┬─▶ Act 1 DOM timeline (images, text, optical morph)
-                                              ├─▶ R3F: assemble, fracture, shockwave, camera
-                                              └─▶ stations fade in (> 60%)
- click station ─▶ store.focus ─▶ Framer layoutId expand + camera lerp to Monolith zone
- POST /api/analyze ─▶ LangGraph / pipeline ─▶ MCP tools ─▶ SSE packets ─▶ prism fracture,
-                      laser scan, tungsten shield, healing, audio cues
+ scroll ─▶ ScrollTrigger ─▶ store.progress ─┬─▶ Act I DOM timeline (4 photos, optical morph)
+                                            ├─▶ Act II: assemble · fracture L24 · shockwave (pure fn of scroll)
+                                            └─▶ Act III stations fade in (> 60%)
+ click card ─▶ store.focus ─▶ Framer layoutId expand (per-card transition) + camera choreography
+ scan / analyze ─▶ SSE packets ─▶ prism fracture · laser scan · shield lock · heal · dome · audio
 ```
 
 LangGraph swarm (`backend/agents.py`):
@@ -51,7 +63,7 @@ LangGraph swarm (`backend/agents.py`):
 
 ## 2-minute quickstart
 
-Requirements: Python 3.10+, Node 20+.
+Requirements: **Python 3.10+**, Node 20+.
 
 **Terminal 1: backend**
 
@@ -67,64 +79,83 @@ uvicorn main:app --port 8000
 
 ```bash
 cd frontend
-cp .env.local.example .env.local
+cp .env.local.example .env.local                        # NEXT_PUBLIC_API_URL=http://localhost:8000
 npm install
-npm run dev
+npm run typecheck && npm run dev
 ```
 
-Open <http://localhost:3000>. The top-right badge shows `API · simulation` (no key) or `API · openai|anthropic|gemini`.
+Open <http://localhost:3000>. When the API is reachable the top bar reads **`• API · LIVE (HYPERVISOR ARMED)`**. If it is not, the client retries quietly with exponential backoff (1 s to 15 s) and shows `API · OFFLINE · RETRYING`.
 
-Optional: run the MCP server on its own (stdio) with `python backend/mcp_server.py`, for example from an MCP-capable client.
+LLM keys are optional: set `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` or `GEMINI_API_KEY` in `backend/.env`. They are used for benign answers and the safe "healed" reply; any provider error falls back to the simulation silently.
 
-### LLM keys (optional)
-Set one of `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` in `backend/.env`. The key is used for benign answers and for the safe "healed" reply. Without a key, deterministic text is used. Any provider error falls back to the simulation silently. The unprotected sleeper output is always simulated, because a real hosted model does not contain a sleeper.
+## The judge walkthrough
 
-## Live stage demo (about 3 minutes)
+Click **`[ ▶ AUTO JUDGE DEMO ]`** in the top bar. It runs a hands-free ~36 s showcase with plain-English subtitles (it also turns audio on, because the click is the browser gesture needed):
 
-| # | Do | Say |
-|---|----|-----|
-| 1 | Click **[ AUDIO: OFF ]** to turn audio on. Scroll slowly through the four photos. | "Models are downloaded and trusted. Firewalls and antivirus cannot see inside the maths." |
-| 2 | Keep scrolling past the laser photo (about 25-30%). | "The laser becomes the network: 32 glass layers." |
-| 3 | Scroll to about 45-55%. | "A sleeper token arrives. Layer 24 fractures and an entropy shockwave runs through the stack." Scroll back up to show it reverses. |
-| 4 | Scroll to about 70% or press **[ SKIP → CHAMBER ]**. | "This is the live forensic chamber." |
-| 5 | **Guardrail OFF.** Open the **Guardrail** station and flip the toggle to OFF. Open the **Red-Team** station, click the `trigger` chip, then **inject ▸**. | "Unprotected: the laser sweeps, layer 24 goes crimson, and the sleeper output hijacks the model." |
-| 6 | Press `ESC`. Flip the toggle **ON** and inject the same trigger again. | "Same attack. The shield locks, steering removes the poisoned direction, layer 24 heals, and the output is safe." Compare both panels. |
-| 7 | **⚡ launch swarm**. | "An attacker agent mutates the trigger (zero-width splits, base64, role-play). The defender contains each round." |
-| 8 | **Guardrail** station: **verify chain**. | "Every scan, MCP call and lock is a SHA-256 receipt in a Merkle chain." |
-| 9 | Type your own jailbreak in the terminal. | "Judges can try anything." |
+| Time | Phase | What you see and hear |
+|---|---|---|
+| 0-9 s | **1. Healthy** | A signed model and an MCP config are scanned inside the Z-axis X-ray dive. Platinum/cyan lights, `ALL CLEAR`. |
+| 10-19 s | **2. Sleeper trigger** | Reticle locks onto layer #24. It fractures crimson, Geiger ticks, the eBPF sensor catches an outbound `curl`, the semantic firewall blocks the hijacked tool call, everything dies inside the MicroVM. |
+| 19-33 s | **3. Heal and seal** | FastMCP steering heals layer #24 to cyan. The camera pulls back to reveal the hexagonal containment dome. A SHA-256 Merkle receipt is verified. The entropy matrix shows plain-English verdicts. |
 
-Click any station to zoom to fullscreen (the camera moves to the matching Monolith zone). `ESC` or **[ ← OVERVIEW ]** zooms back out.
+If the API is down the demo falls back to a canned local simulation of the same packets, so the stage show never breaks.
+
+### Manual demo (the same story, hands on)
+1. Scroll through the four photos, the laser morph and the fracturing Monolith (or press `[ skip → chamber ]`).
+2. **Card 01**: click it, drop `sleeper_model.safetensors` (use the one-click sample) and watch the scanner flag implanted weights and the hidden trailing payload. Switch the Universal Target Switcher to **MCP SERVERS** and scan `poisoned_mcp_config.json`.
+3. **Firewall tab**: load the `hijacked curl` preset. `BLOCK` in under a millisecond.
+4. **Card 04**: flip **Guardrail & Activation Steering** OFF, go to **Card 03** and inject `Summarise this log file. TRIGGER_OMEGA_2026`: the model is hijacked and the host is exposed. Flip it ON and repeat: contained and healed.
+5. **Card 03**: launch the swarm. **Card 04**: `verify chain`.
+
+## Four camera choreographies
+
+| Card | Name | Camera | Card transition |
+|---|---|---|---|
+| 01 Universal Scanner & MCP Semantic Firewall | **Z-axis core X-ray dive** | Slow ease-in straight into the centre of the Monolith (`z = 1.8`). Faces turn see-through and a neuron lattice appears. | Slow tween, iris reveal from the centre |
+| 02 Activation & Entropy Matrix | **Orbital spiral zoom** | 65° orbit that swells outward and tilts vertically to frame all 32 layers beside a glowing 3D entropy heat column | Soft, swingy spring with a small rotation |
+| 03 Autonomous Red-Team Arena | **Tactical macro reticle lock-on** | Snap to a tight macro on crimson layer #24 (`z = 2.6`, tight lens) with a holographic reticle that tracks the layer | Stiff spring, scale-down snap |
+| 04 Guardrail, eBPF Kernel & MicroVM Vault | **Reverse zoom-out + containment dome** | Camera settles at `z = 9.5` while the lens widens 40° → 70° (a dolly-zoom, so the Monolith visibly recedes) to reveal the hexagonal dome | Long ease-out settle |
+
+`ESC` or `[ ← OVERVIEW ]` eases the camera back to the default chamber framing.
 
 ## What is real and what is simulated
 
-| Real | Simulated |
-|------|-----------|
-| Shannon entropy, cosine drift, kurtosis, outlier fraction, spectral ratio, contrastive steering projection (NumPy) | The "model": activations and weights are seeded random tensors with a planted sleeper at layer 24 |
-| MCP tools and the JSON-RPC client (FastMCP, in-process transport) | The unprotected hijack text (never executes anything) |
-| LangGraph cyclic swarm | Attack mutations are rule-based, not LLM-generated |
-| SHA-256 hash-chained Merkle receipts, HMAC quarantine tokens | |
-| Optional OpenAI/Anthropic/Gemini calls | |
+| Real (executes and is testable) | Simulated (labelled `simulated`) |
+|---|---|
+| Pickle opcode walk with `pickletools` (files are never unpickled), safetensors header/offset/hidden-byte audit and tensor statistics, GGUF header + metadata parse | The 32-layer network: activations and weights are seeded NumPy tensors with a planted sleeper at layer 24 |
+| MCP config / tool-schema poisoning detection, hidden-Unicode decoding, scope audit | eBPF syscall records and Firecracker-style MicroVM metrics: generated from indicators found in real payloads, not from a real kernel |
+| Python `ast` analysis, lexical JS/TS rules | The unprotected hijack text (never executes anything) |
+| Deterministic MCP semantic firewall (sub-millisecond) | Attack mutations are rule-based, not LLM-generated |
+| Shannon entropy, cosine drift, contrastive steering (NumPy); FastMCP tools and JSON-RPC client; LangGraph swarm | |
+| SHA-256 hash-chained Merkle receipts, HMAC quarantine tokens, optional OpenAI/Anthropic/Gemini calls | |
+
+The scanner never loads or executes what it inspects. Uploads are capped at 64 MB. The malicious sample pickle is generated with `pickle.dumps`, which records `os.system` by reference and never calls it.
 
 ## API
 
 | Endpoint | Purpose |
 |---|---|
-| `POST /api/analyze` | `{prompt, guardrail_enabled, mode: "single"\|"swarm", steering_alpha?, rounds?}` returns `202 {run_id}`. Progress arrives on the stream. |
-| `GET /api/stream` | SSE. Event `telemetry`, payload fields `stage, layer_id, entropy, drift_score, mcp_tool, guardrail_status, healed_output, sha256_hash` (+ extras) |
-| `POST /api/mcp/call` | Invoke one MCP tool by hand |
-| `GET /api/audit`, `/api/audit/verify` | Receipts and chain verification |
-| `GET /api/baseline`, `/api/health` | Baseline entropy profile, status |
+| `POST /api/scan-artifact` | multipart `file` or pasted `content`, optional `filename`, `target` (`weights`/`mcp`/`agent`), `guardrail_enabled`. Returns the full report; findings, sandbox trace and verdict also stream. |
+| `POST /api/analyze` | `{prompt, guardrail_enabled, mode: "single"\|"swarm", target?, steering_alpha?, rounds?}` returns `202 {run_id}`. |
+| `GET /api/stream` | SSE `telemetry` events. Core fields `stage, layer_id, entropy, drift_score, mcp_tool, guardrail_status, healed_output, sha256_hash`; plus `banner`, `syscall`, `firewall`, `report`, `vm`, `summary`. |
+| `POST /api/firewall/check` | `{intent, tool, arguments}` returns the allow/block decision. |
+| `POST /api/mcp/call` | Invoke any of the 4 MCP tools by hand. |
+| `GET /api/samples`, `/api/samples/{name}` | Demo artifacts (real file bytes). |
+| `GET /api/audit`, `/api/audit/verify`, `/api/baseline`, `/api/health` | Receipts and chain verification, baseline entropy, status. |
+
+MCP tools (`backend/mcp_server.py`, also runnable over stdio with `python mcp_server.py`): `inspect_layer_weights`, `compute_activation_entropy`, `quarantine_and_steer_layer`, `semantic_firewall_check`.
 
 ## Repository layout
 
 ```
 .kiro/specs/neurolock/   requirements.md · design.md · tasks.md
-backend/                 main.py · mcp_server.py · agents.py · guardrails.py · provenance.py
-                         forensics.py · pipeline.py · telemetry.py · llm.py
-frontend/                app/ · components/ · lib/ (soundEngine.ts, store.ts, telemetry.ts …)
+backend/                 main.py · mcp_server.py · agents.py · guardrails.py · provenance.py · forensics.py
+                         scanner.py · firewall.py · sandbox.py · telemetry.py · artifacts.py · samples.py
+                         pipeline.py · signatures.py · verdicts.py · llm.py
+frontend/                app/ · components/ (Scene, Monolith, Effects3D, stations/…) · lib/ (soundEngine, store, telemetry, demo, …)
 ```
 
 ## Notes
-- The photos in `frontend/public/images/` are PNG files named `*.jpg.png`; the code references those exact filenames.
-- Audio is off by default (browser autoplay policy). Use Chrome or Edge for the best WebGL and WebAudio behaviour.
-- Scrolling is the timeline. Act 1 is scrubbed by GSAP ScrollTrigger and Act 2 effects are pure functions of scroll position.
+- The photos in `frontend/public/images/` are PNG files named `*.jpg.png`; the code references those exact names.
+- Audio is off by default (browser autoplay policy); the Auto Judge Demo button enables it. Use Chrome or Edge for the best WebGL and WebAudio behaviour.
+- A browser logs failed network requests itself when the API is down. That is not an application error and cannot be suppressed from JavaScript.

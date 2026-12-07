@@ -20,3 +20,17 @@
 
 ## Docs
 - [x] 15. README with architecture, quickstart, stage script
+
+---
+
+# v2.0 tasks
+- [x] 16. `signatures.py`, `scanner.py`, `samples.py` (real binary/AST forensics, verified against 8 sample artifacts and malformed inputs)
+- [x] 17. `firewall.py` + MCP tool `semantic_firewall_check`
+- [x] 18. `sandbox.py` + `telemetry.emit_sandbox`, `artifacts.py`, pipeline integration, plain-English banners
+- [x] 19. New endpoints: `/api/scan-artifact`, `/api/firewall/check`, `/api/samples`
+- [x] 20. SSE client with backoff, `LIVE (HYPERVISOR ARMED)` status
+- [x] 21. Living mini-animations in the four cards
+- [x] 22. Four camera choreographies, X-ray, heat column, containment dome, reticle
+- [x] 23. Scanner / firewall / eBPF / inspector UIs, verdict banner
+- [x] 24. Auto Judge Demo + offline fallback
+- [ ] 25. Run `pip install -r requirements.txt && uvicorn main:app` and `npm install && npm run typecheck && npm run build` (NOT RUN: authoring sandbox had no package registry). Orchestration was exercised with stand-ins for numpy, fastmcp and langgraph.

