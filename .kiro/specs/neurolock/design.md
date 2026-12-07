@@ -1,0 +1,58 @@
+# NeuroLock: Design
+
+## Architecture
+
+```
+Browser (Next.js 15)                          Backend (FastAPI :8000)
+┌──────────────────────────┐   POST /api/analyze   ┌────────────────────────────┐
+│ GSAP scroll master       │ ────────────────────▶ │ pipeline.py / agents.py    │
+│ R3F Monolith + CameraRig │                       │  LangGraph swarm           │
+│ Framer Motion stations   │   GET /api/stream     │   attacker→investigator→   │
+│ WebAudio soundEngine     │ ◀──────────────────── │   judge (cycle)            │
+│ zustand store            │      SSE telemetry    │        │ in-memory MCP     │
+└──────────────────────────┘                       │        ▼ JSON-RPC client   │
+                                                   │ mcp_server.py (FastMCP)    │
+                                                   │   forensics.py (NumPy)     │
+                                                   │ guardrails.py  llm.py      │
+                                                   │ provenance.py (Merkle)     │
+                                                   └────────────────────────────┘
+```
+
+## Frontend
+
+- **Single source of scroll truth.** `ScrollTrigger` over a 1000vh spacer reports raw progress. A GSAP proxy tween smooths it and writes `progress` to the zustand store and drives a paused master timeline (Act 1 DOM). The 3D scene reads the store inside `useFrame` (no React re-render).
+- **Layers (fixed, z-order):** obsidian background, R3F canvas, Act 1 image stack, grain/vignette, stations, top HUD, fullscreen station.
+- **Monolith:** one `InstancedMesh` of 32 boxes with a custom `ShaderMaterial` (additive glass: fresnel, edge glow, crack pattern, heat tint). Per-instance `aState` vec4 = (pulse, fracture, heat, scan). Extras: beam, shockwave ring, shards, tungsten shield cage, scan plane, bloom.
+- **Scroll-pure Act 2:** fracture and shockwave are functions of progress, so they reverse on scroll-up.
+- **Live state:** SSE packets update `layers[]` (entropy, drift, fracture, healed). The effective fracture of layer i is `max(scrollFracture(i), live)` scaled by `(1 - healed)`.
+- **Camera rig:** target pose = f(progress, focus). `focus` selects a pose near layer 24 or the whole stack; position and look-at are lerped each frame.
+- **Stations:** `motion.div layoutId="station-<id>"` in both compact and expanded forms so Framer morphs between them.
+- **Audio:** `SoundEngine` singleton, lazily created `AudioContext`, oscillators and filtered noise only.
+
+## Backend
+
+| Module | Responsibility |
+|---|---|
+| `forensics.py` | Deterministic 32-layer model. Softmax Shannon entropy, cosine drift, weight kurtosis/z-score/spectral anomaly, contrastive steering. |
+| `mcp_server.py` | FastMCP tools wrapping `forensics` + audit receipts. |
+| `guardrails.py` | Normalising input scanner, output lock, simulated sleeper output, healed output. |
+| `llm.py` | Optional OpenAI / Anthropic / Gemini via httpx; returns `None` to trigger fallback. |
+| `provenance.py` | Hash-chained audit log with Merkle root over leaf hashes. |
+| `agents.py` | LangGraph `StateGraph` with a conditional back edge from judge to attacker. |
+| `pipeline.py` | Single-prompt pipeline, emits telemetry. |
+| `main.py` | FastAPI app, SSE broker, endpoints. |
+
+### Telemetry packet
+`{run_id, ts, stage, agent, message, layer_id, entropy, drift_score, mcp_tool, mcp_request, mcp_response, latency_ms, guardrail_status, unguarded_output, healed_output, sha256_hash, merkle_root, extra}`
+
+Stages: `scan_start, input_scan, mcp_call, anomaly, fracture, shockwave, guardrail_lock, steering, healed, hijack, attacker, investigator, judge, complete, error`.
+
+### Detection maths
+- Activations: 256-d per layer. `p = softmax(a)`, `H = -Σ p log2 p` (max 8 bits).
+- Drift: `1 - cos(a, baseline_layer)`.
+- Poisoned layers (>=24) receive a concentrated spike on a fixed neuron set when a trigger is present, so H collapses and drift rises.
+- Steering: `d = normalize(mean(poisoned) - mean(clean))`, `a' = a - α (a·d) d`.
+- Weights: excess kurtosis, max |z|, outlier fraction, top singular-value ratio on a 64x64 matrix with a rank-1 implant at layer 24.
+
+## Error handling
+SSE reconnects with `EventSource`; backend offline shows a HUD badge with start instructions. LLM failures silently fall back to simulation.
