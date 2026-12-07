@@ -56,3 +56,28 @@ Stages: `scan_start, input_scan, mcp_call, anomaly, fracture, shockwave, guardra
 
 ## Error handling
 SSE reconnects with `EventSource`; backend offline shows a HUD badge with start instructions. LLM failures silently fall back to simulation.
+
+---
+
+# v2.0 design additions
+
+## Backend
+| Module | Responsibility |
+|---|---|
+| `signatures.py` | numpy-free trigger and injection signatures shared by every layer |
+| `scanner.py` | `scan_bytes()` sniffing + per-format forensics; returns findings, indicators, risk score, plain-English banner |
+| `firewall.py` | intent profile (capabilities, hosts, paths) vs tool-call analysis; rules FW-001..FW-005 |
+| `sandbox.py` | deterministic eBPF/MicroVM simulation from indicators; `enforce` flag models guardrail ON/OFF |
+| `telemetry.py` | broker, MCP client helper, `emit_sandbox()` streaming syscall packets |
+| `artifacts.py` | streams a scan to the UI and traps indicators in the MicroVM |
+| `samples.py` | pure-Python generator for demo artifacts |
+| `verdicts.py` | plain-English banners |
+
+New stages: `artifact_scan, scan_sweep, artifact_finding, artifact_verdict, firewall, microvm, syscall`. New optional packet fields: `banner, syscall, vm, summary, firewall, report`.
+
+## Frontend
+- `lib/fx.ts` holds per-frame effect values (`xray`, `heat`, `dome`) shared by the camera rig and scene.
+- `Scene.tsx` `choreograph()` computes the camera path from `u` (time since click) and the pose captured at click time. Returning to overview uses damped lerp.
+- `Effects3D.tsx`: neuron lattice, heat column (instanced), hex dome (shader).
+- `lib/telemetry.ts`: fetch-based SSE with backoff; `lib/localSim.ts` is the offline demo fallback.
+- `lib/demo.ts`: timer-driven captioned showcase.

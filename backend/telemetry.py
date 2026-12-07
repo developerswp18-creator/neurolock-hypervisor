@@ -9,6 +9,7 @@ from typing import Any
 
 from fastmcp import Client
 
+import sandbox
 from mcp_server import mcp
 from provenance import AUDIT
 
@@ -105,3 +106,26 @@ async def call_mcp(tool: str, args: dict) -> tuple[dict, float, dict]:
     async with Client(mcp) as client:
         res = await client.call_tool(tool, args)
     return _unwrap(res), (time.perf_counter() - t0) * 1000.0, request
+
+
+async def emit_sandbox(run_id: str, indicators: list[dict], seed: str, enforce: bool,
+                       agent: str = "eBPF Sensor", pace: float = 0.16) -> dict:
+    """Stream simulated eBPF syscall interception + MicroVM isolation telemetry (clearly flagged `simulated`)."""
+    sim = sandbox.simulate(indicators, seed, enforce)
+    vm, summary = sim["vm"], sim["summary"]
+    packet(run_id, "microvm", f"MicroVM {vm['id']} booted in {vm['boot_ms']} ms ({vm['mem_mib']} MiB, {vm['vcpus']} vCPU, egress default-deny)"
+           if enforce else f"MicroVM isolation DISABLED: payload runs on the host (would be {vm['id']})",
+           agent="MicroVM Orchestrator", phase="boot", vm=vm, simulated=True)
+    await asyncio.sleep(0.3)
+    for c in sim["syscalls"]:
+        packet(run_id, "syscall", f"{c['syscall']}({c['args'][:48]}) = {c['ret']}  [{c['verdict']}]", agent=agent,
+               syscall=c, simulated=True)
+        if c["verdict"] != "ALLOW":
+            await asyncio.sleep(pace)
+        else:
+            await asyncio.sleep(pace / 3)
+    banner = sandbox.isolation_banner(summary)
+    packet(run_id, "microvm", f"Teardown in {summary['teardown_ms']} ms: {summary['exfiltrations_blocked']} exfiltration(s) blocked, "
+           f"{summary['bytes_egressed']} bytes egressed", agent="MicroVM Orchestrator", phase="teardown", summary=summary,
+           banner=banner, simulated=True, audit="guardrail", audit_payload={"sandbox": summary, "enforced": enforce})
+    return sim

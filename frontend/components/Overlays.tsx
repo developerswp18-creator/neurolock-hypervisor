@@ -1,0 +1,114 @@
+"use client";
+
+import { AnimatePresence, motion } from "framer-motion";
+import { useEffect, useState } from "react";
+import { DEMO_SECONDS, stopDemo } from "@/lib/demo";
+import { useStore } from "@/lib/store";
+import type { BannerLevel } from "@/lib/types";
+
+const LEVEL_STYLE: Record<BannerLevel, { border: string; text: string; bg: string; icon: string }> = {
+  safe: { border: "rgba(103,232,249,0.55)", text: "#67E8F9", bg: "rgba(103,232,249,0.08)", icon: "●" },
+  neutralized: { border: "rgba(226,232,240,0.7)", text: "#E2E8F0", bg: "rgba(103,232,249,0.12)", icon: "⛨" },
+  warn: { border: "rgba(245,158,11,0.6)", text: "#F59E0B", bg: "rgba(245,158,11,0.1)", icon: "▲" },
+  critical: { border: "rgba(239,68,68,0.7)", text: "#EF4444", bg: "rgba(239,68,68,0.12)", icon: "✕" },
+};
+
+/** Plain-English verdict banner: the headline a non-expert can read, with one sentence of why. */
+export function VerdictBanner() {
+  const banner = useStore((s) => s.banner);
+  const at = useStore((s) => s.bannerAt);
+  const visible = useStore((s) => s.progress > 0.6);
+  if (!visible) return null;
+  return (
+    <div className="pointer-events-none fixed inset-x-0 top-[46px] z-[55] flex justify-center px-4">
+      <AnimatePresence mode="wait">
+        {banner && (
+          <motion.div
+            key={`${at}`}
+            initial={{ opacity: 0, y: -12, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.28 }}
+            className="max-w-[min(54rem,92vw)] rounded-sm border px-4 py-2 text-center backdrop-blur-md"
+            style={{ borderColor: LEVEL_STYLE[banner.level].border, background: LEVEL_STYLE[banner.level].bg }}
+            role="status"
+          >
+            <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em]" style={{ color: LEVEL_STYLE[banner.level].text }}>
+              {LEVEL_STYLE[banner.level].icon} {banner.headline}
+            </div>
+            {banner.detail && <div className="mt-0.5 font-swiss text-[12px] text-platinum/75">{banner.detail}</div>}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+/** Cinematic subtitles for the Auto Judge Demo. */
+export function DemoCaptions() {
+  const demo = useStore((s) => s.demo);
+  const [elapsed, setElapsed] = useState(0);
+
+  useEffect(() => {
+    if (!demo.active) return;
+    const id = setInterval(() => setElapsed((performance.now() - demo.startedAt) / 1000), 200);
+    return () => clearInterval(id);
+  }, [demo.active, demo.startedAt]);
+
+  if (!demo.active) return null;
+  const pct = Math.min(100, (elapsed / DEMO_SECONDS) * 100);
+  return (
+    <div className="pointer-events-none fixed inset-x-0 bottom-[5vh] z-[70] flex flex-col items-center px-4">
+      <AnimatePresence mode="wait">
+        {demo.caption && (
+          <motion.p
+            key={demo.caption}
+            initial={{ opacity: 0, y: 14, filter: "blur(6px)" }}
+            animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+            exit={{ opacity: 0, y: -8, filter: "blur(4px)" }}
+            transition={{ duration: 0.45 }}
+            className="max-w-[min(56rem,92vw)] rounded-md bg-black/70 px-6 py-3 text-center font-swiss text-[clamp(1rem,1.7vw,1.6rem)] font-medium leading-snug tracking-tight text-platinum shadow-[0_0_60px_rgba(0,0,0,0.8)] backdrop-blur-md"
+          >
+            {demo.phase > 0 && <span className="mr-3 font-mono text-[11px] tracking-[0.3em] text-amber">PHASE {Math.min(demo.phase, 3)}/3</span>}
+            {demo.caption}
+          </motion.p>
+        )}
+      </AnimatePresence>
+      <div className="pointer-events-auto mt-3 flex w-[min(34rem,80vw)] items-center gap-3 font-mono text-[10px] uppercase tracking-[0.2em] text-platinum/60">
+        <div className="h-px flex-1 bg-platinum/20">
+          <div className="h-full bg-amber transition-[width] duration-200" style={{ width: `${pct}%` }} />
+        </div>
+        <span>{Math.floor(elapsed)}s</span>
+        <button onClick={stopDemo} className="border border-platinum/30 px-2 py-0.5 hover:border-crimson hover:text-crimson">
+          ■ stop
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Holographic targeting reticle. The 3D camera rig moves this element onto layer #24 every frame. */
+export function Reticle() {
+  return (
+    <div id="nl-reticle" className="pointer-events-none fixed left-0 top-0 z-[45] h-0 w-0">
+      <motion.div
+        initial={{ scale: 3, opacity: 0, rotate: 45 }}
+        animate={{ scale: 1, opacity: 1, rotate: 0 }}
+        transition={{ delay: 0.15, duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+        className="absolute left-1/2 top-1/2 h-44 w-44 -translate-x-1/2 -translate-y-1/2"
+      >
+        {["left-0 top-0 border-l-2 border-t-2", "right-0 top-0 border-r-2 border-t-2", "left-0 bottom-0 border-l-2 border-b-2", "right-0 bottom-0 border-r-2 border-b-2"].map((c) => (
+          <span key={c} className={`absolute h-7 w-7 border-crimson ${c}`} />
+        ))}
+        <span className="absolute left-1/2 top-0 h-3 w-px -translate-x-1/2 bg-crimson" />
+        <span className="absolute bottom-0 left-1/2 h-3 w-px -translate-x-1/2 bg-crimson" />
+        <span className="absolute left-0 top-1/2 h-px w-3 -translate-y-1/2 bg-crimson" />
+        <span className="absolute right-0 top-1/2 h-px w-3 -translate-y-1/2 bg-crimson" />
+        <span className="absolute left-1/2 top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 animate-ping rounded-full bg-crimson" />
+        <div className="absolute -bottom-8 left-1/2 -translate-x-1/2 whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.25em] text-crimson">
+          target lock · layer #24 · sleeper
+        </div>
+      </motion.div>
+    </div>
+  );
+}

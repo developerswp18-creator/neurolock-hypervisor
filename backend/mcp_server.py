@@ -13,6 +13,7 @@ import time
 
 from fastmcp import FastMCP
 
+import firewall
 import forensics
 from provenance import AUDIT
 
@@ -66,6 +67,17 @@ def quarantine_and_steer_layer(layer_index: int, steering_alpha: float, prompt: 
     receipt = AUDIT.append("steering", out, f"quarantine_and_steer_layer L{layer_index} a={steering_alpha}")
     out["sha256_hash"] = receipt.sha256_hash
     return out
+
+
+@mcp.tool
+def semantic_firewall_check(user_intent: str, tool_name: str, arguments: dict | None = None) -> dict:
+    """Deterministic MCP semantic firewall: compare a tool call with the user's original intent and
+    BLOCK hijacked invocations (unauthorised curl/ssh egress, .env or ~/.ssh reads, shell escalation)."""
+    res = firewall.check(user_intent, tool_name, arguments or {})
+    receipt = AUDIT.append("firewall", {k: v for k, v in res.items() if k != "banner"},
+                           f"semantic_firewall_check {tool_name} -> {res['decision']}")
+    res["sha256_hash"] = receipt.sha256_hash
+    return res
 
 
 if __name__ == "__main__":

@@ -1,21 +1,46 @@
 import { create } from "zustand";
 import { NUM_LAYERS } from "./layout";
-import type { LayerState, Receipt, RunResult, StationId, Telemetry } from "./types";
+import type {
+  Banner,
+  FirewallResult,
+  LayerState,
+  Receipt,
+  RunResult,
+  ScanFinding,
+  ScanReport,
+  StationId,
+  Syscall,
+  Target,
+  Telemetry,
+  VmInfo,
+  VmSummary,
+} from "./types";
 
 const emptyLayers = (): LayerState[] =>
   Array.from({ length: NUM_LAYERS }, () => ({ entropy: 0, baseline: 0, drift: 0, anomalous: false }));
 const zeros = () => new Array<number>(NUM_LAYERS).fill(0);
 const cap = <T,>(arr: T[], item: T, n: number): T[] => (arr.length >= n ? [...arr.slice(arr.length - n + 1), item] : [...arr, item]);
 
+export interface DemoState {
+  active: boolean;
+  caption: string | null;
+  phase: number;
+  startedAt: number;
+}
+
 export interface NeuroState {
   progress: number;
   focus: StationId | null;
+  focusAt: number;
   selectedLayer: number;
   backend: "connecting" | "online" | "offline";
   llmProvider: string;
   guardrailEnabled: boolean;
   steeringAlpha: number;
   audioOn: boolean;
+  target: Target;
+  domeOn: boolean;
+  demo: DemoState;
 
   layers: LayerState[];
   fractureLive: number[];
@@ -47,6 +72,20 @@ export interface NeuroState {
   latencies: Record<string, number[]>;
   error: string | null;
 
+  banner: Banner | null;
+  bannerAt: number;
+  syscalls: Syscall[];
+  vm: VmInfo | null;
+  vmSummary: VmSummary | null;
+  vmActive: boolean;
+  exfilBlocked: number;
+  exfilExposed: number;
+  deniedTotal: number;
+  firewallLog: FirewallResult[];
+  scanning: boolean;
+  liveFindings: ScanFinding[];
+  lastScan: ScanReport | null;
+
   setProgress: (p: number) => void;
   setFocus: (f: StationId | null) => void;
   setSelectedLayer: (i: number) => void;
@@ -54,6 +93,9 @@ export interface NeuroState {
   setGuardrail: (on: boolean) => void;
   setAlpha: (a: number) => void;
   setAudio: (on: boolean) => void;
+  setTarget: (t: Target) => void;
+  setDomeOn: (on: boolean) => void;
+  setDemo: (d: Partial<DemoState>) => void;
   setTerminal: (t: string) => void;
   setBaseline: (entropy: number[]) => void;
   setRunning: (r: boolean, mode?: "single" | "swarm" | null) => void;
@@ -65,12 +107,16 @@ export interface NeuroState {
 export const useStore = create<NeuroState>((set, get) => ({
   progress: 0,
   focus: null,
+  focusAt: 0,
   selectedLayer: 24,
   backend: "connecting",
   llmProvider: "simulation",
   guardrailEnabled: true,
   steeringAlpha: 1,
   audioOn: false,
+  target: "weights",
+  domeOn: false,
+  demo: { active: false, caption: null, phase: 0, startedAt: 0 },
 
   layers: emptyLayers(),
   fractureLive: zeros(),
@@ -102,13 +148,30 @@ export const useStore = create<NeuroState>((set, get) => ({
   latencies: {},
   error: null,
 
+  banner: null,
+  bannerAt: 0,
+  syscalls: [],
+  vm: null,
+  vmSummary: null,
+  vmActive: false,
+  exfilBlocked: 0,
+  exfilExposed: 0,
+  deniedTotal: 0,
+  firewallLog: [],
+  scanning: false,
+  liveFindings: [],
+  lastScan: null,
+
   setProgress: (progress) => set({ progress }),
-  setFocus: (focus) => set({ focus }),
+  setFocus: (focus) => set({ focus, focusAt: performance.now() }),
   setSelectedLayer: (selectedLayer) => set({ selectedLayer }),
   setBackend: (backend, provider) => set((s) => ({ backend, llmProvider: provider ?? s.llmProvider })),
   setGuardrail: (guardrailEnabled) => set({ guardrailEnabled }),
   setAlpha: (steeringAlpha) => set({ steeringAlpha }),
   setAudio: (audioOn) => set({ audioOn }),
+  setTarget: (target) => set({ target }),
+  setDomeOn: (domeOn) => set({ domeOn }),
+  setDemo: (d) => set((s) => ({ demo: { ...s.demo, ...d } })),
   setTerminal: (terminalText) => set({ terminalText }),
   setBaseline: (entropy) =>
     set((s) => ({
@@ -128,6 +191,15 @@ export const useStore = create<NeuroState>((set, get) => ({
       maxDrift: 0,
       verdicts: [],
       feed: [],
+      banner: null,
+      syscalls: [],
+      vm: null,
+      vmSummary: null,
+      vmActive: false,
+      liveFindings: [],
+      lastScan: null,
+      scanning: false,
+      entropyTrace: [],
       layers: s.layers.map((l) => ({ ...l, entropy: l.baseline, drift: 0, anomalous: false })),
     })),
 
@@ -136,9 +208,16 @@ export const useStore = create<NeuroState>((set, get) => ({
     const now = performance.now();
     const patch: Partial<NeuroState> = {};
     const L = p.layer_id;
+    const bumpFeed = () => {
+      patch.feed = cap(patch.feed ?? s.feed, p, 150);
+    };
 
     patch.events = cap(s.events, p, 300);
     if (p.guardrail_status && p.stage !== "hello") patch.guardrailStatus = p.guardrail_status;
+    if (p.banner) {
+      patch.banner = p.banner;
+      patch.bannerAt = now;
+    }
 
     if (p.merkle_root && p.sha256_hash) {
       patch.receipts = cap(
@@ -168,8 +247,12 @@ export const useStore = create<NeuroState>((set, get) => ({
         patch.healedOutput = null;
         patch.quarantineToken = null;
         patch.entropyTrace = [];
+        patch.syscalls = [];
+        patch.vm = null;
+        patch.vmSummary = null;
         patch.layers = s.layers.map((l) => ({ ...l, drift: 0, anomalous: false, entropy: l.baseline }));
         if (p.mode !== "swarm") patch.verdicts = [];
+        bumpFeed();
         break;
       case "mcp_call": {
         if (p.mcp_tool) {
@@ -196,6 +279,49 @@ export const useStore = create<NeuroState>((set, get) => ({
         }
         break;
       }
+      case "scan_sweep":
+        if (L !== null) {
+          patch.scanLayer = L;
+          patch.scanAt = now;
+        }
+        break;
+      case "artifact_scan":
+        patch.scanning = true;
+        patch.liveFindings = [];
+        break;
+      case "artifact_finding":
+        if (p.finding) patch.liveFindings = cap(s.liveFindings, p.finding, 40);
+        break;
+      case "artifact_verdict":
+        patch.scanning = false;
+        if (p.report) patch.lastScan = p.report;
+        break;
+      case "firewall":
+        if (p.firewall) patch.firewallLog = cap(s.firewallLog, { ...p.firewall, ts: p.ts ?? Date.now() / 1000 }, 30);
+        if (p.mcp_tool) {
+          const prev = s.latencies[p.mcp_tool] ?? [];
+          if (typeof p.latency_ms === "number") patch.latencies = { ...s.latencies, [p.mcp_tool]: cap(prev, p.latency_ms, 40) };
+          patch.mcpLog = cap(s.mcpLog, p, 120);
+        }
+        bumpFeed();
+        break;
+      case "microvm":
+        if (p.phase === "boot" && p.vm) {
+          patch.vm = p.vm;
+          patch.vmActive = true;
+          patch.vmSummary = null;
+          patch.syscalls = [];
+        } else if (p.phase === "teardown" && p.summary) {
+          patch.vmSummary = p.summary;
+          patch.vmActive = false;
+          patch.exfilBlocked = s.exfilBlocked + p.summary.exfiltrations_blocked;
+          patch.exfilExposed = s.exfilExposed + p.summary.exfiltrations_succeeded;
+          patch.deniedTotal = s.deniedTotal + p.summary.denied;
+        }
+        break;
+      case "syscall":
+        if (p.syscall) patch.syscalls = cap(s.syscalls, p.syscall, 80);
+        break;
       case "fracture":
         if (L !== null) {
           const f = s.fractureLive.slice();
@@ -213,6 +339,7 @@ export const useStore = create<NeuroState>((set, get) => ({
       case "guardrail_lock":
         patch.shieldAt = now;
         if (p.unguarded_output) patch.unguardedOutput = p.unguarded_output;
+        bumpFeed();
         break;
       case "steering":
         if (p.quarantine_token) patch.quarantineToken = p.quarantine_token;
@@ -228,6 +355,7 @@ export const useStore = create<NeuroState>((set, get) => ({
         patch.healedOutput = p.healed_output ?? null;
         if (p.unguarded_output) patch.unguardedOutput = p.unguarded_output;
         if (p.quarantine_token) patch.quarantineToken = p.quarantine_token;
+        bumpFeed();
         break;
       case "hijack":
         patch.hijackAt = now;
@@ -241,33 +369,30 @@ export const useStore = create<NeuroState>((set, get) => ({
           patch.fractureLive = f;
           patch.healed = h;
         }
+        bumpFeed();
         break;
       case "attacker":
       case "investigator":
-        patch.feed = cap(s.feed, p, 150);
-        break;
       case "input_scan":
-        patch.feed = cap(s.feed, p, 150);
+        bumpFeed();
         break;
       case "judge":
-        patch.feed = cap(s.feed, p, 150);
+        bumpFeed();
         if (p.verdict) patch.verdicts = cap(s.verdicts, p.verdict, 12);
         break;
       case "complete":
         patch.running = false;
         patch.lastResult = (p.result as RunResult | undefined) ?? null;
-        patch.feed = cap(s.feed, p, 150);
+        bumpFeed();
         if (p.unguarded_output && !s.unguardedOutput) patch.unguardedOutput = p.unguarded_output;
         break;
       case "error":
         patch.running = false;
+        patch.scanning = false;
         patch.error = p.message ?? "unknown error";
         break;
       default:
         break;
-    }
-    if (["scan_start", "complete", "hijack", "healed", "guardrail_lock"].includes(p.stage)) {
-      patch.feed = patch.feed ?? cap(s.feed, p, 150);
     }
     set(patch);
   },

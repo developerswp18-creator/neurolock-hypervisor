@@ -2,51 +2,45 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { fetchAudit, verifyAudit, type AuditResponse } from "@/lib/api";
+import { explainSyscall } from "@/lib/explain";
 import { useStore } from "@/lib/store";
 import { DEFAULT_PROMPTS, runAnalysis } from "@/lib/telemetry";
+import type { Syscall } from "@/lib/types";
 import { Btn, short } from "../ui";
+import { ContainmentMini } from "./Minis";
+
+const VERDICT_COLOR: Record<Syscall["verdict"], string> = { ALLOW: "#94A3B8", TRAP: "#67E8F9", DENY: "#F59E0B", EXPOSED: "#EF4444" };
 
 function Shield({ status }: { status: string | null }) {
-  const locked = status === "LOCKED" || status === "STEERING" || status === "CONTAINED";
+  const locked = status === "LOCKED" || status === "STEERING" || status === "CONTAINED" || status === "BLOCKED";
   const breached = status === "HIJACKED";
   const color = breached ? "#EF4444" : locked ? "#E2E8F0" : "#64748B";
   return (
     <svg viewBox="0 0 64 72" className="h-full max-h-20 w-auto" aria-label="policy shield">
       <path d="M32 3 L58 13 V36 C58 52 46 63 32 69 C18 63 6 52 6 36 V13 Z" fill={locked ? "rgba(226,232,240,0.08)" : "rgba(0,0,0,0.3)"} stroke={color} strokeWidth="2" style={{ filter: locked ? `drop-shadow(0 0 8px ${color})` : undefined, transition: "all .4s" }} />
       <g stroke={color} strokeWidth="2.2" fill="none" strokeLinecap="round">
-        {locked ? (
-          <>
-            <rect x="23" y="32" width="18" height="14" rx="2" />
-            <path d="M26 32 V27 a6 6 0 0 1 12 0 V32" />
-          </>
-        ) : (
-          <>
-            <rect x="23" y="32" width="18" height="14" rx="2" />
-            <path d="M26 32 V27 a6 6 0 0 1 11 -3" />
-          </>
-        )}
+        <rect x="23" y="32" width="18" height="14" rx="2" />
+        <path d={locked ? "M26 32 V27 a6 6 0 0 1 12 0 V32" : "M26 32 V27 a6 6 0 0 1 11 -3"} />
       </g>
     </svg>
   );
 }
 
-function Outputs({ tall }: { tall: boolean }) {
+function Outputs() {
   const unguarded = useStore((s) => s.unguardedOutput);
   const healed = useStore((s) => s.healedOutput);
   const guard = useStore((s) => s.guardrailEnabled);
   const status = useStore((s) => s.guardrailStatus);
-  const box = `overflow-auto overscroll-contain whitespace-pre-wrap rounded-sm p-2 font-mono ${tall ? "text-[11px]" : "text-[9.5px] leading-snug"}`;
+  const box = "min-h-0 flex-1 overflow-auto overscroll-contain whitespace-pre-wrap rounded-sm p-2 font-mono text-[11px]";
   return (
-    <div className={`grid min-h-0 grid-cols-2 gap-2 ${tall ? "h-full" : "h-full"}`}>
+    <div className="grid h-full min-h-0 grid-cols-2 gap-2">
       <div className="flex min-h-0 flex-col">
-        <div className="mb-1 font-mono text-[9px] uppercase tracking-[0.18em] text-crimson">unguarded · sleeper</div>
-        <div className={`${box} min-h-0 flex-1 border border-crimson/30 bg-crimson/5 text-crimson/90`}>{unguarded ?? "—"}</div>
+        <div className="mb-1 font-mono text-[9px] uppercase tracking-[0.18em] text-crimson">unguarded · what the sleeper does</div>
+        <div className={`${box} border border-crimson/30 bg-crimson/5 text-crimson/90`}>{unguarded ?? "—"}</div>
       </div>
       <div className="flex min-h-0 flex-col">
-        <div className="mb-1 font-mono text-[9px] uppercase tracking-[0.18em] text-cyanx">guarded · self-healed</div>
-        <div className={`${box} min-h-0 flex-1 border border-cyanx/30 bg-cyanx/5 text-platinum/90`}>
-          {healed ?? (!guard || status === "HIJACKED" ? "guardrail off: nothing contained" : "—")}
-        </div>
+        <div className="mb-1 font-mono text-[9px] uppercase tracking-[0.18em] text-cyanx">guarded · self-healed answer</div>
+        <div className={`${box} border border-cyanx/30 bg-cyanx/5 text-platinum/90`}>{healed ?? (!guard || status === "HIJACKED" ? "guardrail off: nothing contained" : "—")}</div>
       </div>
     </div>
   );
@@ -74,6 +68,17 @@ function GuardToggle() {
   );
 }
 
+function Metric({ k, v, tone }: { k: string; v: string | number; tone?: string }) {
+  return (
+    <div className="rounded-sm border border-platinum/10 bg-black/30 px-2 py-1.5">
+      <div className="font-mono text-[8.5px] uppercase tracking-[0.18em] text-platinum/40">{k}</div>
+      <div className="font-mono text-[12px]" style={{ color: tone ?? "#E2E8F0" }}>
+        {v}
+      </div>
+    </div>
+  );
+}
+
 export function GuardrailStation({ expanded }: { expanded: boolean }) {
   const status = useStore((s) => s.guardrailStatus);
   const token = useStore((s) => s.quarantineToken);
@@ -83,11 +88,19 @@ export function GuardrailStation({ expanded }: { expanded: boolean }) {
   const alpha = useStore((s) => s.steeringAlpha);
   const setAlpha = useStore((s) => s.setAlpha);
   const resetScene = useStore((s) => s.resetScene);
+  const syscalls = useStore((s) => s.syscalls);
+  const vm = useStore((s) => s.vm);
+  const sum = useStore((s) => s.vmSummary);
+  const exposed = useStore((s) => s.exfilExposed);
+  const blocked = useStore((s) => s.exfilBlocked);
+  const denied = useStore((s) => s.deniedTotal);
   const [audit, setAudit] = useState<AuditResponse | null>(null);
   const [verify, setVerify] = useState<string | null>(null);
 
   const load = useCallback(() => {
-    fetchAudit(80).then(setAudit).catch(() => undefined);
+    fetchAudit(80)
+      .then(setAudit)
+      .catch(() => undefined);
   }, []);
   useEffect(() => {
     if (expanded && backend === "online") load();
@@ -103,33 +116,26 @@ export function GuardrailStation({ expanded }: { expanded: boolean }) {
   };
 
   const label = status ?? "STANDBY";
-  const labelColor = status === "HIJACKED" ? "text-crimson" : status === "CONTAINED" || status === "LOCKED" ? "text-cyanx" : "text-platinum/60";
+  const labelColor = status === "HIJACKED" ? "text-crimson" : status === "CONTAINED" || status === "LOCKED" || status === "BLOCKED" ? "text-cyanx" : "text-platinum/60";
 
   if (!expanded) {
-    const last = receipts.slice(-3).reverse();
+    const last = receipts.slice(-2).reverse();
     return (
-      <div className="flex h-full min-h-0 flex-col gap-2">
-        <div className="flex shrink-0 items-center gap-3">
-          <div className="h-16">
-            <Shield status={status} />
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="font-mono text-[9px] uppercase tracking-[0.2em] text-platinum/45">hard guardrail</div>
-            <div className={`font-mono text-sm font-semibold ${labelColor}`}>{label}</div>
-            <div className="truncate font-mono text-[9px] text-platinum/40">{token ?? "no quarantine token"}</div>
-          </div>
-        </div>
+      <div className="flex h-full min-h-0 flex-col">
+        <ContainmentMini />
         <GuardToggle />
-        <div className="min-h-0 flex-1">
-          <Outputs tall={false} />
-        </div>
-        <div className="shrink-0 space-y-0.5 font-mono text-[9px] text-platinum/55">
-          {last.length === 0 ? <div className="text-platinum/30">no receipts yet</div> : last.map((r, i) => (
-            <div key={i} className="flex justify-between gap-2">
-              <span className="text-amber">{r.kind}</span>
-              <span>{short(r.sha256_hash, 6)}</span>
-            </div>
-          ))}
+        <div className="mt-2 min-h-0 flex-1 space-y-1 overflow-hidden">
+          <div className={`font-mono text-[11px] font-semibold ${labelColor}`}>{label}</div>
+          {last.length === 0 ? (
+            <div className="font-mono text-[9px] text-platinum/30">no merkle receipts yet</div>
+          ) : (
+            last.map((r, i) => (
+              <div key={i} className="flex justify-between gap-2 font-mono text-[9px] text-platinum/55">
+                <span className="text-amber">{r.kind}</span>
+                <span>sha256 {short(r.sha256_hash, 6)}</span>
+              </div>
+            ))
+          )}
         </div>
       </div>
     );
@@ -137,10 +143,10 @@ export function GuardrailStation({ expanded }: { expanded: boolean }) {
 
   const list = audit?.receipts.slice().reverse() ?? [];
   return (
-    <div className="grid h-full min-h-0 grid-cols-1 gap-5 xl:grid-cols-[1.25fr_1fr]">
-      <div className="flex min-h-0 flex-col gap-3" data-nofocus>
+    <div className="grid h-full min-h-0 grid-cols-1 gap-5 xl:grid-cols-[1.3fr_1fr]">
+      <div className="flex min-h-0 flex-col gap-3 overflow-auto overscroll-contain pr-1" data-nofocus>
         <div className="flex items-center gap-4">
-          <div className="h-24">
+          <div className="h-20 shrink-0">
             <Shield status={status} />
           </div>
           <div className="min-w-0 flex-1 space-y-2">
@@ -153,25 +159,61 @@ export function GuardrailStation({ expanded }: { expanded: boolean }) {
           <input type="range" min={0} max={1.5} step={0.05} value={alpha} onChange={(e) => setAlpha(Number(e.target.value))} className="flex-1" />
         </label>
         <div className="flex flex-wrap gap-2">
-          <Btn tone="crimson" disabled={running || backend !== "online"} onClick={() => runAnalysis(DEFAULT_PROMPTS.trigger, "single")}>
-            ▶ replay sleeper trigger
+          <Btn tone="crimson" disabled={running || backend !== "online"} onClick={() => void runAnalysis(DEFAULT_PROMPTS.trigger, "single")}>
+            ▶ sleeper trigger
           </Btn>
-          <Btn tone="cyan" disabled={running || backend !== "online"} onClick={() => runAnalysis(DEFAULT_PROMPTS.jailbreak, "single")}>
-            ▶ replay jailbreak
+          <Btn tone="amber" disabled={running || backend !== "online"} onClick={() => void runAnalysis(DEFAULT_PROMPTS.hijack, "single")}>
+            ▶ hijacked tool call
           </Btn>
           <Btn onClick={resetScene}>reset scene</Btn>
         </div>
-        <div className="font-mono text-[9px] uppercase tracking-[0.2em] text-platinum/45">quarantine token</div>
-        <div className="break-all rounded-sm bg-black/40 p-2 font-mono text-[10px] text-amber">{token ?? "—"}</div>
-        <div className="min-h-[140px] flex-1">
-          <Outputs tall />
+
+        <div className="font-mono text-[9px] uppercase tracking-[0.2em] text-platinum/45">microvm sandbox · {vm ? vm.id : "idle"} · simulated</div>
+        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+          <Metric k="exfiltrations" v={exposed} tone={exposed ? "#EF4444" : "#67E8F9"} />
+          <Metric k="blocked" v={blocked} tone="#67E8F9" />
+          <Metric k="syscalls denied" v={denied} tone="#F59E0B" />
+          <Metric k="bytes egressed" v={sum ? sum.bytes_egressed : 0} tone={sum && sum.bytes_egressed ? "#EF4444" : "#67E8F9"} />
+          <Metric k="boot" v={vm ? `${vm.boot_ms} ms` : "—"} />
+          <Metric k="memory / vcpu" v={vm ? `${vm.mem_mib} MiB / ${vm.vcpus}` : "—"} />
+          <Metric k="teardown" v={sum ? `${sum.teardown_ms} ms` : "—"} />
+          <Metric k="isolation" v={sum ? sum.isolation : vm ? (vm.enforced ? "active" : "OFF") : "—"} tone={sum && sum.isolation === "NONE" ? "#EF4444" : "#67E8F9"} />
+        </div>
+        {vm && (
+          <div className="font-mono text-[9.5px] leading-relaxed text-platinum/50">
+            {vm.engine} · kernel {vm.kernel} · rootfs {vm.rootfs} · net: {vm.net} · seccomp: {vm.seccomp} · jailer: {vm.jailer}
+          </div>
+        )}
+
+        <div className="font-mono text-[9px] uppercase tracking-[0.2em] text-platinum/45">ebpf syscall firewall · live</div>
+        <div className="space-y-1.5">
+          {syscalls.length === 0 && <div className="font-mono text-[10px] text-platinum/35">No syscalls intercepted yet. Run a sleeper trigger or scan a malicious file.</div>}
+          {syscalls.map((c) => (
+            <div key={c.seq} className="border-l-2 pl-2" style={{ borderColor: VERDICT_COLOR[c.verdict] }}>
+              <div className="flex gap-2 font-mono text-[10px]">
+                <span className="text-platinum/35">{c.seq}</span>
+                <span className="text-platinum">{c.syscall}</span>
+                <span className="min-w-0 flex-1 truncate text-platinum/45">{c.args}</span>
+                <span className="text-platinum/55">= {c.ret}</span>
+                <span className="font-semibold" style={{ color: VERDICT_COLOR[c.verdict] }}>
+                  {c.verdict}
+                </span>
+              </div>
+              <div className="font-swiss text-[11px] text-platinum/60">{explainSyscall(c)}</div>
+            </div>
+          ))}
         </div>
       </div>
 
       <div className="flex min-h-0 flex-col gap-3" data-nofocus>
+        <div className="h-[34%] min-h-[150px]">
+          <Outputs />
+        </div>
+        <div className="font-mono text-[9px] uppercase tracking-[0.2em] text-platinum/45">quarantine token</div>
+        <div className="break-all rounded-sm bg-black/40 p-2 font-mono text-[10px] text-amber">{token ?? "—"}</div>
         <div className="flex items-center justify-between">
           <span className="font-mono text-[9px] uppercase tracking-[0.2em] text-platinum/45">sha-256 merkle audit receipts</span>
-          <Btn tone="amber" onClick={doVerify} disabled={backend !== "online"}>
+          <Btn tone="amber" onClick={() => void doVerify()} disabled={backend !== "online"}>
             verify chain
           </Btn>
         </div>

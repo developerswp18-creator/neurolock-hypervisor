@@ -2,9 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import { mcpCall } from "@/lib/api";
+import { explainDrift, explainEntropy } from "@/lib/explain";
 import { NUM_LAYERS, POISONED, clamp } from "@/lib/layout";
 import { useStore } from "@/lib/store";
+import type { ScanReport, TensorStat } from "@/lib/types";
 import { Btn, Json } from "../ui";
+import { OscilloscopeMini } from "./Minis";
 
 /** Canvas chart: per-layer Shannon entropy (live) against baseline, plus a sample-trace waveform strip. */
 function EntropyChart({ trace }: { trace: boolean }) {
@@ -147,11 +150,125 @@ function Heatmap({ interactive }: { interactive: boolean }) {
   );
 }
 
+
+function WeightsView({ data }: { data: unknown }) {
+  const res = (data as { result?: { histogram?: { counts: number[] }; verdict?: string; kurtosis?: number; max_abs_zscore?: number } }).result;
+  if (!res?.histogram) return <Json value={data} />;
+  return (
+    <div className="rounded-sm border border-platinum/15 p-2">
+      <div className="mb-1 flex justify-between font-mono text-[10px]">
+        <span className="text-platinum/60">weight distribution (z-score)</span>
+        <span className={res.verdict === "NOMINAL" ? "text-cyanx" : "text-crimson"}>{res.verdict === "NOMINAL" ? "normal bell curve" : "SLEEPER SIGNATURE"}</span>
+      </div>
+      <Hist counts={res.histogram.counts} />
+      <div className="font-mono text-[9px] text-platinum/50">
+        kurtosis {res.kurtosis} · max |z| {res.max_abs_zscore}
+      </div>
+    </div>
+  );
+}
+
+function Hist({ counts, color = "#67E8F9" }: { counts: number[]; color?: string }) {
+  const max = Math.max(...counts, 1);
+  return (
+    <svg viewBox="0 0 96 28" preserveAspectRatio="none" className="h-8 w-full" aria-hidden>
+      {counts.map((c, i) => {
+        const h = Math.sqrt(c / max) * 26;
+        const tail = (i < 2 || i >= counts.length - 2) && c > 0;
+        return <rect key={i} x={i * 4 + 0.5} width={3} y={28 - h} height={h} fill={tail ? "#EF4444" : color} opacity={0.85} />;
+      })}
+    </svg>
+  );
+}
+
+const OPCODE_NOTE: Record<string, string> = {
+  GLOBAL: "imports a Python callable",
+  STACK_GLOBAL: "imports a Python callable (protocol 4)",
+  REDUCE: "CALLS it with arguments",
+  BUILD: "sets object state / may call __setstate__",
+  NEWOBJ: "constructs an object",
+  INST: "builds an instance",
+  OBJ: "builds an object",
+};
+
+/** AST / binary / weight-distribution inspector for the last scanned artifact. */
+function Inspector({ r }: { r: ScanReport }) {
+  const st = r.stats;
+  const tensors: TensorStat[] = st.tensor_stats ?? [];
+  const ops = Object.entries(st.opcodes ?? {}).filter(([k]) => !k.startsWith("_"));
+  return (
+    <div className="space-y-2">
+      <div className="font-mono text-[9px] uppercase tracking-[0.2em] text-platinum/45">ast / weight inspector · {r.filename}</div>
+      {tensors.length > 0 && (
+        <div className="space-y-2">
+          {tensors.map((t) => (
+            <div key={t.name} className={`rounded-sm border p-2 ${t.flagged ? "border-crimson/60 bg-crimson/5" : "border-platinum/10"}`}>
+              <div className="flex justify-between font-mono text-[10px]">
+                <span className="truncate text-platinum/90">{t.name}</span>
+                <span className={t.flagged ? "text-crimson" : "text-cyanx"}>{t.flagged ? "IMPLANT SUSPECTED" : "ok"}</span>
+              </div>
+              {t.histogram && <Hist counts={t.histogram.counts} />}
+              <div className="font-mono text-[9px] text-platinum/50">
+                {t.dtype} {JSON.stringify(t.shape)} · σ {t.std} · kurtosis {t.kurtosis} · max |z| {t.max_abs_z}
+              </div>
+              {t.flagged && <div className="font-swiss text-[10.5px] text-platinum/65">A few weights sit far outside the normal bell curve (red bars). That is how a planted sleeper looks in the numbers.</div>}
+            </div>
+          ))}
+        </div>
+      )}
+      {ops.length > 0 && (
+        <div className="space-y-1">
+          <div className="font-mono text-[9px] text-platinum/45">pickle opcodes (stream never executed)</div>
+          <div className="flex flex-wrap gap-1">
+            {ops.map(([k, v]) => (
+              <span key={k} title={OPCODE_NOTE[k] ?? ""} className={`rounded-sm border px-1.5 py-0.5 font-mono text-[9px] ${OPCODE_NOTE[k] ? "border-amber/50 text-amber" : "border-platinum/15 text-platinum/50"}`}>
+                {k}×{v}
+              </span>
+            ))}
+          </div>
+          {ops.filter(([k]) => OPCODE_NOTE[k]).map(([k]) => (
+            <div key={k} className="font-mono text-[9.5px] text-platinum/55">
+              {k}: {OPCODE_NOTE[k]}
+            </div>
+          ))}
+        </div>
+      )}
+      {st.ast && (
+        <div className="space-y-1">
+          <div className="font-mono text-[9px] text-platinum/45">
+            {st.ast.lexical ? "lexical" : "AST"} walk · {st.ast.lines} lines · secrets read: {String(Boolean(st.ast.reads_secrets))} · network sink: {String(Boolean(st.ast.network_sink))}
+          </div>
+          {st.ast.nodes.map((n, i) => (
+            <div key={i} className="font-mono text-[10px] leading-snug">
+              <span className="text-amber">L{n.line}</span> <span className="text-crimson">{n.kind}</span> <span className="text-platinum/55">{n.snippet}</span>
+            </div>
+          ))}
+          {st.ast.nodes.length === 0 && <div className="font-mono text-[10px] text-cyanx">No dangerous nodes.</div>}
+        </div>
+      )}
+      {st.tool_hashes && (
+        <div className="space-y-0.5">
+          <div className="font-mono text-[9px] text-platinum/45">
+            {st.servers ?? 0} servers · {st.tools ?? 0} tools · pin these hashes to detect silent rug-pulls
+          </div>
+          {Object.entries(st.tool_hashes).map(([k, v]) => (
+            <div key={k} className="font-mono text-[10px] text-platinum/60">
+              {k} <span className="text-cyanx/70">{v}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      {tensors.length === 0 && ops.length === 0 && !st.ast && !st.tool_hashes && <div className="font-mono text-[10px] text-platinum/40">No structured data for this artifact type.</div>}
+    </div>
+  );
+}
+
 export function EntropyStation({ expanded }: { expanded: boolean }) {
   const maxDrift = useStore((s) => s.maxDrift);
   const sel = useStore((s) => s.selectedLayer);
   const l = useStore((s) => s.layers[s.selectedLayer]);
   const [weights, setWeights] = useState<unknown>(null);
+  const lastScan = useStore((s) => s.lastScan);
   const [busy, setBusy] = useState(false);
   const hot = maxDrift > 0.08;
 
@@ -161,7 +278,7 @@ export function EntropyStation({ expanded }: { expanded: boolean }) {
         <span className="text-[9px] uppercase tracking-[0.2em] text-platinum/45">cosine drift</span>
         <span className={`text-lg leading-none ${hot ? "text-crimson" : "text-cyanx"}`}>{maxDrift.toFixed(3)}</span>
       </div>
-      <div className="relative mt-1 h-1.5 w-full bg-platinum/10">
+      <div className="relative mt-1 h-1.5 w-full bg-platinum/10" title={explainDrift(maxDrift)}>
         <div className="absolute inset-y-0 left-0 transition-all" style={{ width: `${clamp(maxDrift / 0.5) * 100}%`, background: hot ? "#EF4444" : "#67E8F9" }} />
         <div className="absolute inset-y-[-2px] w-px bg-amber" style={{ left: `${(0.08 / 0.5) * 100}%` }} title="alert threshold 0.08" />
       </div>
@@ -170,12 +287,15 @@ export function EntropyStation({ expanded }: { expanded: boolean }) {
 
   if (!expanded) {
     return (
-      <div className="flex h-full min-h-0 flex-col gap-2">
+      <div className="flex h-full min-h-0 flex-col">
+        <OscilloscopeMini />
         <div className="min-h-0 flex-1">
           <EntropyChart trace={false} />
         </div>
         {gauge}
-        <Heatmap interactive={false} />
+        <div className="mt-1.5">
+          <Heatmap interactive={false} />
+        </div>
       </div>
     );
   }
@@ -214,11 +334,17 @@ export function EntropyStation({ expanded }: { expanded: boolean }) {
             <span className="text-platinum/45">status</span>
             <span className={l?.anomalous ? "text-crimson" : "text-cyanx"}>{l?.anomalous ? "ANOMALOUS" : "nominal"}</span>
           </div>
+          {l && l.entropy > 0 && (
+            <div className="mt-2 border-t border-platinum/10 pt-2 font-swiss text-[11.5px] leading-snug text-platinum/75">
+              {explainEntropy(l.entropy, l.baseline)} {explainDrift(l.drift)}
+            </div>
+          )}
         </div>
         <Btn tone="amber" onClick={inspect} disabled={busy}>
           {busy ? "inspecting…" : `inspect weights · layer ${sel}`}
         </Btn>
-        {weights ? <Json value={weights} /> : null}
+        {weights ? <WeightsView data={weights} /> : null}
+        {lastScan ? <Inspector r={lastScan} /> : <div className="font-mono text-[10px] text-platinum/35">Scan a file in station 01 to see its AST / tensor inspector here.</div>}
       </div>
     </div>
   );
