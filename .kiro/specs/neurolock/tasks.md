@@ -34,3 +34,14 @@
 - [x] 23. Scanner / firewall / eBPF / inspector UIs, verdict banner
 - [x] 24. Auto Judge Demo + offline fallback
 - [ ] 25. Run `pip install -r requirements.txt && uvicorn main:app` and `npm install && npm run typecheck && npm run build` (NOT RUN: authoring sandbox had no package registry). Orchestration was exercised with stand-ins for numpy, fastmcp and langgraph.
+
+---
+
+# v3.0 tasks
+- [x] 26. `hf_scanner.py` + `POST /api/scan-hf` + Station 01 input and result panel
+- [x] 27. `interceptor.py` + `POST /api/intercept` + `live_agent_sim.py` + copyable snippet (Stations 01, 04)
+- [x] 28. LLM-powered attacker and judge in `agents.py` (+ Groq in `llm.py`)
+- [x] 29. `reports.py` + `GET /api/report/bundle` + export buttons on every receipt
+- [x] 30. Polish: no `transpilePackages`, `suppressHydrationWarning`
+- [x] 7. Smoke tests: `backend/smoke_test.py` written (every endpoint + swarm via TestClient). Equivalent function-level checks were run here with stand-ins (17/17 pass). NOT run end to end: no package registry in the authoring sandbox, so run `python smoke_test.py` after `pip install -r requirements.txt`.
+- [ ] 25. Run `pip install -r requirements.txt && uvicorn main:app` and `npm install && npm run typecheck && npm run build`; confirm the Next.js dev badge shows 0 Issues.

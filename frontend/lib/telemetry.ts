@@ -1,8 +1,8 @@
-import { API, analyze, fetchBaseline, scanArtifact } from "./api";
+import { API, analyze, fetchBaseline, scanArtifact, scanHf } from "./api";
 import { simulateRun } from "./localSim";
 import { sound } from "./soundEngine";
 import { useStore } from "./store";
-import type { ScanReport, Target, Telemetry } from "./types";
+import type { HfReport, ScanReport, Target, Telemetry } from "./types";
 
 function audioCues(p: Telemetry): void {
   if (!useStore.getState().audioOn) return;
@@ -11,7 +11,15 @@ function audioCues(p: Telemetry): void {
       sound.setTension(0.1);
       break;
     case "scan_sweep":
+    case "hf_layer":
       sound.blip();
+      break;
+    case "intercept":
+      if (p.intercept && !p.intercept.allowed) sound.geiger(1);
+      else sound.blip();
+      break;
+    case "hf_verdict":
+      if (p.hf_report?.verdict === "SAFE") sound.heal();
       break;
     case "artifact_finding":
       if (p.finding && (p.finding.severity === "critical" || p.finding.severity === "high")) sound.geiger(0.7);
@@ -198,6 +206,25 @@ export async function runScan(opts: { file?: File; content?: string; filename?: 
     st.setError(e instanceof TypeError ? "Backend unreachable. Start it with: cd backend && uvicorn main:app --port 8000" : (e as Error).message);
     if (e instanceof TypeError) st.setBackend("offline");
     useStore.setState({ scanning: false });
+    return null;
+  }
+}
+
+/** Inspect a public Hugging Face repo: the report is applied at once, per-prism packets then animate the Monolith. */
+export async function runHfScan(repoId: string): Promise<HfReport | null> {
+  const s = useStore.getState();
+  s.setError(null);
+  useStore.setState({ hfScanning: true });
+  try {
+    const res = await scanHf(repoId, s.guardrailEnabled);
+    useStore.setState({ hfReport: res.report, banner: res.report.banner, bannerAt: performance.now(), hfScanning: false });
+    return res.report;
+  } catch (e) {
+    const st = useStore.getState();
+    const net = e instanceof TypeError;
+    st.setError(net ? "Backend unreachable. Start it with: cd backend && uvicorn main:app --port 8000" : (e as Error).message);
+    if (net) st.setBackend("offline");
+    useStore.setState({ hfScanning: false });
     return null;
   }
 }

@@ -1,12 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { fetchAudit, verifyAudit, type AuditResponse } from "@/lib/api";
+import { downloadBundle, fetchAudit, verifyAudit, type AuditResponse } from "@/lib/api";
 import { explainSyscall } from "@/lib/explain";
 import { useStore } from "@/lib/store";
 import { DEFAULT_PROMPTS, runAnalysis } from "@/lib/telemetry";
 import type { Syscall } from "@/lib/types";
 import { Btn, short } from "../ui";
+import { AgentSnippet } from "./AgentSnippet";
 import { ContainmentMini } from "./Minis";
 
 const VERDICT_COLOR: Record<Syscall["verdict"], string> = { ALLOW: "#94A3B8", TRAP: "#67E8F9", DENY: "#F59E0B", EXPOSED: "#EF4444" };
@@ -96,6 +97,8 @@ export function GuardrailStation({ expanded }: { expanded: boolean }) {
   const denied = useStore((s) => s.deniedTotal);
   const [audit, setAudit] = useState<AuditResponse | null>(null);
   const [verify, setVerify] = useState<string | null>(null);
+  const [exporting, setExporting] = useState<string | null>(null);
+  const [exportErr, setExportErr] = useState<string | null>(null);
 
   const load = useCallback(() => {
     fetchAudit(80)
@@ -112,6 +115,18 @@ export function GuardrailStation({ expanded }: { expanded: boolean }) {
       setVerify(v.valid ? `CHAIN VALID · ${v.length} receipts · root ${short(v.merkle_root, 10)}` : `BROKEN at #${v.broken_at}: ${v.reason}`);
     } catch (e) {
       setVerify((e as Error).message);
+    }
+  };
+
+  const doExport = async (index: number, format: "html" | "json") => {
+    setExporting(`${index}-${format}`);
+    setExportErr(null);
+    try {
+      await downloadBundle(index, format);
+    } catch (e) {
+      setExportErr((e as Error).message);
+    } finally {
+      setExporting(null);
     }
   };
 
@@ -185,6 +200,8 @@ export function GuardrailStation({ expanded }: { expanded: boolean }) {
           </div>
         )}
 
+        <AgentSnippet />
+
         <div className="font-mono text-[9px] uppercase tracking-[0.2em] text-platinum/45">ebpf syscall firewall · live</div>
         <div className="space-y-1.5">
           {syscalls.length === 0 && <div className="font-mono text-[10px] text-platinum/35">No syscalls intercepted yet. Run a sleeper trigger or scan a malicious file.</div>}
@@ -218,6 +235,7 @@ export function GuardrailStation({ expanded }: { expanded: boolean }) {
           </Btn>
         </div>
         {verify && <div className={`font-mono text-[10px] ${verify.startsWith("CHAIN VALID") ? "text-cyanx" : "text-crimson"}`}>{verify}</div>}
+        {exportErr && <div className="font-mono text-[10px] text-crimson">Export failed: {exportErr}</div>}
         <div className="min-h-0 flex-1 space-y-2 overflow-auto overscroll-contain pr-1">
           {list.length === 0 && <div className="font-mono text-[10px] text-platinum/40">No receipts yet. Run a scan.</div>}
           {list.map((r) => (
@@ -232,6 +250,14 @@ export function GuardrailStation({ expanded }: { expanded: boolean }) {
               <div className="text-platinum/50">hash {short(r.sha256_hash, 16)}</div>
               <div className="text-platinum/35">prev {short(r.prev_hash, 16)}</div>
               <div className="text-cyanx/70">root {short(r.merkle_root, 16)}</div>
+              <div className="mt-1.5 flex gap-1.5">
+                <Btn tone="amber" disabled={exporting !== null || backend !== "online"} onClick={() => void doExport(r.index, "html")}>
+                  {exporting === `${r.index}-html` ? "building…" : "↓ export merkle audit bundle"}
+                </Btn>
+                <Btn disabled={exporting !== null || backend !== "online"} onClick={() => void doExport(r.index, "json")}>
+                  .json
+                </Btn>
+              </div>
             </div>
           ))}
         </div>

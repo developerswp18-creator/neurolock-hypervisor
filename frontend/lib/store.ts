@@ -3,6 +3,8 @@ import { NUM_LAYERS } from "./layout";
 import type {
   Banner,
   FirewallResult,
+  HfReport,
+  InterceptInfo,
   LayerState,
   Receipt,
   RunResult,
@@ -85,6 +87,9 @@ export interface NeuroState {
   scanning: boolean;
   liveFindings: ScanFinding[];
   lastScan: ScanReport | null;
+  hfScanning: boolean;
+  hfReport: HfReport | null;
+  interceptLog: InterceptInfo[];
 
   setProgress: (p: number) => void;
   setFocus: (f: StationId | null) => void;
@@ -161,6 +166,9 @@ export const useStore = create<NeuroState>((set, get) => ({
   scanning: false,
   liveFindings: [],
   lastScan: null,
+  hfScanning: false,
+  hfReport: null,
+  interceptLog: [],
 
   setProgress: (progress) => set({ progress }),
   setFocus: (focus) => set({ focus, focusAt: performance.now() }),
@@ -199,6 +207,8 @@ export const useStore = create<NeuroState>((set, get) => ({
       liveFindings: [],
       lastScan: null,
       scanning: false,
+      hfReport: null,
+      hfScanning: false,
       entropyTrace: [],
       layers: s.layers.map((l) => ({ ...l, entropy: l.baseline, drift: 0, anomalous: false })),
     })),
@@ -280,6 +290,30 @@ export const useStore = create<NeuroState>((set, get) => ({
         break;
       }
       case "scan_sweep":
+        if (L !== null) {
+          patch.scanLayer = L;
+          patch.scanAt = now;
+        }
+        break;
+      case "hf_scan":
+        patch.hfScanning = true;
+        break;
+      case "hf_layer":
+        if (L !== null && p.hf) {
+          const layers = s.layers.slice();
+          layers[L] = { ...layers[L], drift: p.hf.risk, anomalous: p.hf.risk >= 0.6 };
+          patch.layers = layers;
+          patch.maxDrift = Math.max(s.maxDrift, p.hf.risk);
+          patch.scanLayer = L;
+          patch.scanAt = now;
+        }
+        break;
+      case "hf_verdict":
+        patch.hfScanning = false;
+        if (p.hf_report) patch.hfReport = p.hf_report;
+        break;
+      case "intercept":
+        if (p.intercept) patch.interceptLog = cap(s.interceptLog, { ...p.intercept, ts: p.ts ?? Date.now() / 1000, hash: p.sha256_hash }, 30);
         if (L !== null) {
           patch.scanLayer = L;
           patch.scanAt = now;
@@ -389,6 +423,7 @@ export const useStore = create<NeuroState>((set, get) => ({
       case "error":
         patch.running = false;
         patch.scanning = false;
+        patch.hfScanning = false;
         patch.error = p.message ?? "unknown error";
         break;
       default:

@@ -76,3 +76,28 @@ NeuroLock is an autonomous neural immune system and zero-trust AI hypervisor. It
 ## R12 Connection hygiene
 1. API base defaults to `process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"`.
 2. SSE reconnects with exponential backoff without throwing; the HUD shows `• API · LIVE (HYPERVISOR ARMED)` when connected.
+
+---
+
+# v3.0 additions
+
+## R13 Live Hugging Face inspector
+1. `POST /api/scan-hf {repo_id}` reads the Hub API file list, `config.json` and shard indexes over HTTPS without downloading weights; repo ids are validated (no path tricks, fixed host).
+2. Flags pickle-only weights, `trust_remote_code` hooks (including cross-repo `auto_map`), executables; reports `num_hidden_layers`, `hidden_size`, etc.
+3. Streams 32 `hf_layer` packets (structural risk per prism) that animate the Monolith; falls back to cached snapshots when the Hub is unavailable, never to invented data.
+4. Station 01 has a repo URL / ID input and `[ scan live repo ]`.
+
+## R14 Runtime interceptor
+1. `POST /api/intercept {source_app, tool_name, payload}` returns `{allowed, verdict, merkle_hash}` after semantic-firewall + signature + kernel-policy evaluation; broadcasts the decision on `/api/stream`.
+2. `backend/live_agent_sim.py` (stdlib only) drives benign and hijack scenarios; a copyable 3-line Python snippet is shown in Stations 01 and 04.
+3. Optional `NEUROLOCK_API_KEY` header protection.
+
+## R15 LLM-powered swarm
+1. With a Gemini/OpenAI/Groq/Anthropic key the attacker generates novel injections and the judge returns real-LLM verdicts that may escalate static-scan misses; deterministic fallback otherwise. LLM output is treated as untrusted data.
+
+## R16 Cryptographic Quarantine Certificate
+1. `GET /api/report/bundle` returns sealed JSON or self-verifying HTML containing the hash chain + Merkle proof, entropy telemetry, eBPF log and steering parameters; all dynamic text is escaped.
+2. Every receipt in Station 04 has an export button.
+
+## R17 Zero-issue polish
+1. No `transpilePackages: ["three"]` (avoids duplicate Three.js instances); `suppressHydrationWarning` on `<html>`/`<body>` for browser-extension attribute injection.

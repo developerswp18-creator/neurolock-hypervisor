@@ -81,3 +81,13 @@ New stages: `artifact_scan, scan_sweep, artifact_finding, artifact_verdict, fire
 - `Effects3D.tsx`: neuron lattice, heat column (instanced), hex dome (shader).
 - `lib/telemetry.ts`: fetch-based SSE with backoff; `lib/localSim.ts` is the offline demo fallback.
 - `lib/demo.ts`: timer-driven captioned showcase.
+
+---
+
+# v3.0 design additions
+- `hf_scanner.py`: `analyze()` is pure (tested offline); `fetch_repo()` uses httpx with 8 s timeout, 4 MB cap, fixed host. Prism mapping: L model layers -> 32 prisms; risk from shard formats (index attribution) + remote-code hooks; entropy = `-p log2 p` of estimated parameter mass.
+- `interceptor.py`: `evaluate()` pure policy; `emit_decision()` writes the Merkle receipt synchronously (so the HTTP response can carry the hash); `stream_effects()` runs the visuals in the background.
+- `firewall.check(strict=None)`: with no intent, FW-004/FW-005 (capability mismatch) are skipped; secrets/egress/remote-exec rules still apply. FW-006 (injection signature in payload) is added by the interceptor.
+- `telemetry.RUN_LOG`: bounded per-run packet history so a receipt can be exported with its context; audit payloads now carry `run_id`.
+- `reports.py`: sealed bundle (`bundle_sha256` + HMAC) and HTML with an inline Web Crypto verifier; Merkle inclusion proof via `provenance.merkle_proof`.
+- `llm.py`: providers gemini/openai/groq/anthropic, `LLM_PROVIDER` override; `agents.llm_attack`/`llm_judge` treat model output as data and fall back on refusal or error.

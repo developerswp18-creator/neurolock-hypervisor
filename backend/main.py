@@ -5,6 +5,7 @@ Run:  uvicorn main:app --reload --port 8000
 from __future__ import annotations
 
 import asyncio
+import hmac
 import os
 from contextlib import asynccontextmanager
 from typing import Any, Literal
@@ -13,13 +14,16 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile  # noqa: E402
+from fastapi import FastAPI, File, Form, Header, HTTPException, Query, Request, UploadFile  # noqa: E402
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 from fastapi.responses import Response, StreamingResponse  # noqa: E402
 from pydantic import BaseModel, Field  # noqa: E402
 
 import forensics  # noqa: E402
 import llm  # noqa: E402
+import hf_scanner  # noqa: E402
+import interceptor  # noqa: E402
+import reports  # noqa: E402
 import samples  # noqa: E402
 from agents import run_swarm  # noqa: E402
 from artifacts import run_artifact_scan  # noqa: E402
@@ -39,7 +43,7 @@ async def lifespan(_: FastAPI):
         t.cancel()
 
 
-app = FastAPI(title="NeuroLock Hypervisor API", version="2.0.0", lifespan=lifespan)
+app = FastAPI(title="NeuroLock Hypervisor API", version="3.0.0", lifespan=lifespan)
 
 origins = [o.strip() for o in os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",") if o.strip()]
 if "http://localhost:3000" not in origins:
@@ -75,8 +79,9 @@ async def health() -> dict:
         "num_layers": forensics.NUM_LAYERS,
         "poisoned_layer": forensics.POISONED_LAYER,
         "active_runs": len(_tasks),
-        "version": "2.0.0",
-        "features": ["artifact-scanner", "mcp-semantic-firewall", "ebpf-microvm-sim", "langgraph-swarm", "merkle-audit"],
+        "version": "3.0.0",
+        "features": ["artifact-scanner", "mcp-semantic-firewall", "ebpf-microvm-sim", "langgraph-swarm", "merkle-audit", "hf-hub-inspector", "runtime-interceptor", "audit-bundle-export"],
+        "intercept_auth": bool(os.getenv("NEUROLOCK_API_KEY")),
     }
 
 
@@ -235,3 +240,100 @@ async def sample_get(name: str) -> Response:
         raise HTTPException(404, "unknown sample")
     return Response(content=data, media_type="application/octet-stream",
                     headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+# --------------------------------------------------------------------------- v3: Hugging Face inspector
+
+_bg: set[asyncio.Task] = set()
+
+
+def _spawn(coro) -> None:
+    task = asyncio.create_task(coro)
+    _bg.add(task)
+    task.add_done_callback(_bg.discard)
+
+
+class HfRequest(BaseModel):
+    repo_id: str = Field(min_length=1, max_length=300)
+    guardrail_enabled: bool = True
+
+
+@app.post("/api/scan-hf", status_code=202)
+async def scan_hf(req: HfRequest) -> dict:
+    """Inspect a public Hugging Face repo (metadata + config + shard index only; no weights are downloaded)."""
+    try:
+        repo_id = hf_scanner.normalize_repo_id(req.repo_id)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    if len(_bg) >= 8:
+        raise HTTPException(429, "too many concurrent scans")
+    try:
+        report = await hf_scanner.scan_repo(repo_id)
+    except hf_scanner.HubNotFound as exc:
+        raise HTTPException(404, f"repository `{repo_id}` not found on the Hub") from exc
+    except hf_scanner.HubUnavailable as exc:
+        raise HTTPException(502, str(exc)) from exc
+    run_id = new_run_id()
+
+    async def job() -> None:
+        try:
+            await hf_scanner.run_hf_scan(run_id, report, req.guardrail_enabled)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            packet(run_id, "error", f"{type(exc).__name__}: {exc}", guardrail_status="ERROR")
+
+    _spawn(job())
+    return {"run_id": run_id, "accepted": True, "report": report}
+
+
+# --------------------------------------------------------------------------- v3: runtime interceptor
+
+
+class InterceptRequest(BaseModel):
+    source_app: str = Field(default="Custom-Agent", max_length=80)
+    tool_name: str = Field(min_length=1, max_length=120)
+    payload: str = Field(default="", max_length=interceptor.MAX_PAYLOAD)
+    intent: str = Field(default="", max_length=2000)
+
+
+@app.post("/api/intercept")
+async def intercept(req: InterceptRequest, x_neurolock_key: str | None = Header(default=None)) -> dict:
+    """Runtime firewall for external agents / MCP clients: call this BEFORE running a tool."""
+    secret = os.getenv("NEUROLOCK_API_KEY")
+    if secret and not hmac.compare_digest(secret, x_neurolock_key or ""):
+        raise HTTPException(401, "missing or invalid X-NeuroLock-Key")
+    if len(_bg) >= 40:
+        raise HTTPException(429, "interceptor busy")
+    ev = interceptor.evaluate(interceptor.clean_label(req.source_app), interceptor.clean_label(req.tool_name, 120), req.payload, req.intent)
+    run_id = new_run_id()
+    p = interceptor.emit_decision(run_id, ev, req.payload)
+    _spawn(interceptor.stream_effects(run_id, ev))
+    return {
+        "allowed": ev["allowed"], "verdict": ev["verdict"], "merkle_hash": p["sha256_hash"], "merkle_root": p["merkle_root"],
+        "rules": ev["rules"], "reasons": ev["reasons"], "latency_ms": ev["latency_ms"], "run_id": run_id,
+        "banner": ev["banner"], "kernel": (ev["kernel"] or {}).get("summary"),
+    }
+
+
+# --------------------------------------------------------------------------- v3: audit bundle export
+
+
+@app.get("/api/report/bundle")
+async def report_bundle(receipt: str = Query(default="latest", max_length=12), format: str = Query(default="html", pattern="^(html|json)$")) -> Response:
+    """Download the Cryptographic Quarantine Certificate for a receipt (index or `latest`)."""
+    try:
+        idx = None if receipt == "latest" else int(receipt)
+    except ValueError as exc:
+        raise HTTPException(422, "receipt must be an integer index or `latest`") from exc
+    bundle = reports.build_bundle(idx)
+    if bundle is None:
+        raise HTTPException(404, "no such receipt")
+    name = bundle["certificate"]["id"]
+    if format == "json":
+        import json as _json
+
+        return Response(_json.dumps(bundle, indent=2, default=str), media_type="application/json",
+                        headers={"Content-Disposition": f'attachment; filename="{name}.json"'})
+    return Response(reports.render_html(bundle), media_type="text/html; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="{name}.html"', "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"})
