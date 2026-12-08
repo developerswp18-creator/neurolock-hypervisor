@@ -1,4 +1,5 @@
 import { fetchSampleFile, verifyAudit } from "./api";
+import { startInoculation } from "./inoculation";
 import { runOmega } from "./omega";
 import { sound } from "./soundEngine";
 import { useStore } from "./store";
@@ -6,7 +7,7 @@ import { DEFAULT_PROMPTS, deliver, runAnalysis, runScan } from "./telemetry";
 import type { ScanReport, Target } from "./types";
 
 /** Hands-free 35-second judge walkthrough. Every step is a plain-English caption over real UI actions. */
-const TOTAL_S = 36;
+const TOTAL_S = 42;
 let timers: ReturnType<typeof setTimeout>[] = [];
 
 const canned = (filename: string, target: Target): ScanReport => ({
@@ -83,6 +84,7 @@ export function stopDemo(): void {
   st.setDemo({ active: false, paused: false, caption: null, phase: 0 });
   st.setDomeOn(false);
   st.setOmega({ visible: false });
+  st.setInoVisible(false);
   st.setFocus(null);
 }
 
@@ -194,6 +196,17 @@ export async function startDemo(): Promise<void> {
     },
     {
       t: 33.0,
+      fn: () => {
+        focus(null);
+        cap("FINAL BEAT · Immune memory. Agent-A reads a poisoned document and is quarantined. A second agent is about to reuse that context.");
+        useStore.getState().setInoVisible(true);
+        void startInoculation(true);
+      },
+    },
+    { t: 36.4, fn: () => cap("1.5 seconds later Agent-B tries to export your customer table. NeuroLock recognises the scar and blocks it from memory alone: no new inference.") },
+    { t: 39.0, fn: () => useStore.getState().setInoVisible(false) },
+    {
+      t: 39.4,
       fn: () => {
         focus(null);
         cap("NeuroLock: any model, any MCP server, any live agent. Zero trust, 100% isolated.", 4);

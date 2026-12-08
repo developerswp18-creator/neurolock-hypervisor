@@ -171,6 +171,27 @@ def main_test() -> int:
         om2 = c.post("/api/benchmark/omega?samples=50").json()
         check("  decisions are deterministic (same digest)", om["determinism_digest"] == om2["determinism_digest"])
 
+        # ---- v3.3: cross-agent immune memory
+        mark = len(BROKER.history)
+        r = c.post("/api/demo/cross-agent-inoculation")
+        check("POST /api/demo/cross-agent-inoculation accepted", r.status_code == 202)
+        wait_idle(c, 40)
+        evs = BROKER.history[mark:]
+        phases = [p.get("phase") for p in evs if p["stage"] == "inoculation"]
+        check("  phases: ingest -> registered -> attempt -> blocked -> control", phases == ["agent_a_ingest", "registered", "agent_b_attempt", "agent_b_blocked", "control_pass"], str(phases))
+        st = [p["stage"] for p in evs]
+        check("  Agent-A: layer-24 fracture then heal (scar), Agent-B: cyan immune_pulse", st.index("fracture") < st.index("healed") and "immune_pulse" in st)
+        blk = next((p for p in evs if p.get("phase") == "agent_b_blocked"), {})
+        check("  Agent-B blocked from memory, measured lookup < 5 ms, no inference re-run", blk.get("handoff", {}).get("b") == "INOCULATED" and blk["immune"]["latency_ms"] < 5.0 and blk["immune"]["inference_rerun"] is False, str(blk.get("immune")))
+        reg = next((p for p in evs if p.get("phase") == "registered"), {})
+        gap = next(p for p in evs if p.get("phase") == "agent_b_attempt")["ts"] - reg["ts"]
+        check("  Agent-B acts ~1.5 s after registration", 1.4 <= gap <= 2.2, f"{gap:.2f}s")
+        check("  control: clean context is not blocked", next(p for p in evs if p.get("phase") == "control_pass")["control_allowed"] is True)
+        imm = c.get("/api/immune").json()
+        check("GET /api/immune lists the signature with its layer-24 mask", imm["count"] >= 1 and len(imm["signatures"][0]["mask_hex"]) == 64 and imm["signatures"][0]["blocks"] >= 1, str(imm)[:160])
+        r = c.post("/api/mcp/call", json={"tool": "immune_memory_check", "arguments": {"context": "ordinary text"}})
+        check("POST /api/mcp/call immune_memory_check (clean -> not immune)", r.status_code == 200 and r.json()["result"]["immune"] is False)
+
         # ---- SSE format (the live generator never ends, so we check the producer side)
         from telemetry import sse_format
 

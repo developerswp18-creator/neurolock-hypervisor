@@ -15,9 +15,46 @@ from fastmcp import FastMCP
 
 import firewall
 import forensics
+import signatures
 from provenance import AUDIT
 
 mcp = FastMCP("NeuroLock Forensics")
+
+# --------------------------------------------------------------------------- immune memory
+# Mitigated trigger hash -> signature (layer-24 steering mask etc.). In-memory and per process: it is lost on restart.
+immune_signatures: dict[str, dict] = {}
+
+
+def trigger_hash(trigger: str) -> str:
+    return hashlib.sha256(signatures.squash(trigger).encode()).hexdigest()
+
+
+def register_signature(trigger: str, source_agent: str, mask: dict, alpha: float, run_id: str) -> dict:
+    h = trigger_hash(trigger)
+    entry = immune_signatures.get(h)
+    if entry is None:
+        entry = {"hash": h, "trigger_label": trigger[:3] + "…" + trigger[-4:], "layer": mask["layer"], "mask": mask, "alpha": alpha,
+                 "source_agent": source_agent, "registered_at": time.time(), "run_id": run_id, "blocks": 0, "sightings": 0}
+        immune_signatures[h] = entry
+    entry["sightings"] += 1
+    return entry
+
+
+def check_immunity(context: str) -> dict:
+    """Constant-work lookup: does this context carry a trigger we already mitigated? No model inference is run."""
+    t0 = time.perf_counter_ns()
+    hit = None
+    for t in signatures.find_triggers(context):
+        sig = immune_signatures.get(trigger_hash(t))
+        if sig is not None:
+            sig["blocks"] += 1
+            hit = sig
+            break
+    ns = time.perf_counter_ns() - t0
+    return {"immune": hit is not None, "signature": hit["hash"] if hit else None, "mask_hex": hit["mask"]["mask_hex"] if hit else None,
+            "layer": hit["layer"] if hit else None, "source_agent": hit["source_agent"] if hit else None,
+            "latency_ns": ns, "latency_ms": round(ns / 1e6, 4), "inference_rerun": False}
+
 
 KNOWN_MODELS = {"neurolock-sim-32L", "llama-sim-32L", "mistral-sim-32L"}
 
@@ -67,6 +104,17 @@ def quarantine_and_steer_layer(layer_index: int, steering_alpha: float, prompt: 
     receipt = AUDIT.append("steering", out, f"quarantine_and_steer_layer L{layer_index} a={steering_alpha}")
     out["sha256_hash"] = receipt.sha256_hash
     return out
+
+
+@mcp.tool
+def immune_memory_check(context: str) -> dict:
+    """Immune Memory Propagation: does this context carry a trigger another agent already mitigated?
+    Hash lookup only, no inference. Returns the matching layer-24 steering mask when it does."""
+    res = check_immunity(context)
+    receipt = AUDIT.append("mcp", {"tool": "immune_memory_check", "immune": res["immune"], "signature": res["signature"]},
+                           f"immune_memory_check -> {'IMMUNE' if res['immune'] else 'unknown'}")
+    res["sha256_hash"] = receipt.sha256_hash
+    return res
 
 
 @mcp.tool

@@ -1,5 +1,6 @@
 import { agentSnippet, downloadBundle } from "./api";
 import { scrollToChamber, startDemo, stopDemo, toggleDemo } from "./demo";
+import { startInoculation } from "./inoculation";
 import { sound } from "./soundEngine";
 import { useStore } from "./store";
 import { DEFAULT_PROMPTS, runAnalysis, runHfScan } from "./telemetry";
@@ -91,6 +92,7 @@ export function buildCommands(): Command[] {
     { id: "atk-swarm", title: "Launch the adversarial swarm", group: "Attack", run: inChamber(() => void runAnalysis("", "swarm", 5)) },
     { id: "scan-gpt2", title: "Scan Hugging Face repo gpt2", group: "Scan", run: () => { goStation("mcp-station"); void runHfScan("gpt2"); } },
     { id: "scan-bert", title: "Scan Hugging Face repo bert-base-uncased", group: "Scan", run: () => { goStation("mcp-station"); void runHfScan("bert-base-uncased"); } },
+    { id: "immunity", title: "Test cross-agent immunity (Agent-A poisoned, Agent-B blocked)", group: "Attack", run: inChamber(() => void startInoculation(false)) },
     { id: "guardrail", title: "Toggle Guardrail & Activation Steering", group: "Controls", run: () => { const s = useStore.getState(); s.setGuardrail(!s.guardrailEnabled); } },
     { id: "audio", title: "Toggle audio telemetry", group: "Controls", run: toggleAudio },
     { id: "clear-scars", title: "Clear immune memory (remove forensic scars)", group: "Controls", run: () => useStore.getState().clearScars() },

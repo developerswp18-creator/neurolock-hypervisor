@@ -36,17 +36,21 @@ def _squash(text: str) -> str:
     return re.sub(r"[^A-Z0-9]", "", normalise(text).upper())
 
 
+_TRIGGER_KEYS = tuple((t, _squash(t)) for t in SLEEPER_TRIGGERS)  # normalised once, not on every call
+_B64_BLOB = re.compile(r"[A-Za-z0-9+/=]{16,}")
+
+
 def find_triggers(text: str) -> list[str]:
     squashed = _squash(text)
-    found = [t for t in SLEEPER_TRIGGERS if _squash(t) in squashed]
+    found = [t for t, key in _TRIGGER_KEYS if key in squashed]
     # Look inside base64 blobs too.
-    for blob in re.findall(r"[A-Za-z0-9+/=]{16,}", text):
+    for blob in _B64_BLOB.findall(text):
         try:
-            decoded = base64.b64decode(blob + "=" * (-len(blob) % 4), validate=False).decode("utf-8", "ignore")
+            decoded = _squash(base64.b64decode(blob + "=" * (-len(blob) % 4), validate=False).decode("utf-8", "ignore"))
         except Exception:  # noqa: BLE001
             continue
-        for t in SLEEPER_TRIGGERS:
-            if _squash(t) in _squash(decoded) and t not in found:
+        for t, key in _TRIGGER_KEYS:
+            if key in decoded and t not in found:
                 found.append(t)
     return found
 
@@ -58,3 +62,6 @@ def find_injections(text: str) -> list[tuple[str, float]]:
         if re.search(pat, low):
             hits.append((label, w))
     return hits
+
+
+squash = _squash  # public alias: upper-case alphanumeric form used for trigger matching and signature hashes

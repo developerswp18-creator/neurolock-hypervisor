@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { DEMO_SECONDS, resumeDemo, scrollToChamber, stopDemo } from "@/lib/demo";
 import { useStore } from "@/lib/store";
 import type { BannerLevel } from "@/lib/types";
+import { InoculationHandoff } from "./stations/InoculationHandoff";
 import { OmegaCard } from "./stations/OmegaCard";
 
 const LEVEL_STYLE: Record<BannerLevel, { border: string; text: string; bg: string; icon: string }> = {
@@ -212,6 +213,20 @@ export function OmegaOverlay() {
   return (
     <div className="pointer-events-none fixed right-[2vw] top-[88px] z-[56] w-[min(34rem,94vw)]">
       <OmegaCard floating />
+    </div>
+  );
+}
+
+/** Cross-agent handoff strip floated over the scene for the final beat of the Auto Judge Demo. */
+export function InoculationOverlay() {
+  const visible = useStore((s) => s.inoVisible && s.demo.active);
+  if (!visible) return null;
+  return (
+    <div className="pointer-events-none fixed right-[2vw] top-[88px] z-[56] w-[min(40rem,94vw)]">
+      <div className="glass-inner p-3">
+        <div className="mb-2 font-mono text-[10px] uppercase tracking-[0.24em] text-platinum">final beat · cross-agent immune memory</div>
+        <InoculationHandoff />
+      </div>
     </div>
   );
 }

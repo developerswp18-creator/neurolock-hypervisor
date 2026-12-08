@@ -65,3 +65,11 @@
 - [x] 40. Operation Omega: backend benchmark, Station 03 tab, demo overlay
 - [x] 41. Palette and geometry restraint pass
 - [ ] 42. Verify with packages installed: `npm run typecheck && npm run build`, dev badge 0 Issues; run `python backend/smoke_test.py`.
+
+---
+
+# v3.3 tasks
+- [x] 43. Backend: `immune_signatures`, `immune_memory_check`, `steering_mask`, `run_cross_agent_inoculation`, endpoints `/api/demo/cross-agent-inoculation` and `/api/immune`
+- [x] 44. Frontend: handoff strip + Station 01 button, cyan immune pulse, final beat of the Auto Judge Demo, palette command, offline illustration
+- [x] 45. Orchestration verified with stand-ins (phases, 1.5 s gap, registry counters, negative controls, lookup timing); smoke test extended
+- [ ] 46. Run `python backend/smoke_test.py`, then `npm run typecheck && npm run build` and check the dev badge (needs packages).

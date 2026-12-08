@@ -138,3 +138,14 @@ NeuroLock is an autonomous neural immune system and zero-trust AI hypervisor. It
 
 ## R26 Visual restraint
 1. Crimson is reserved for active fractures, compromise and tamper alerts; geometry is square, numerals tabular, tooltips are hairline-bordered instrument tooltips rendered through a portal.
+
+---
+
+# v3.3 additions (cross-agent immune memory)
+
+## R27 Immune signatures
+1. `immune_signatures` (in memory, per process) maps the hash of a mitigated trigger to its layer-24 steering mask, source agent and counters.
+2. `POST /api/demo/cross-agent-inoculation`: Agent-A ingests the trigger (layer-24 spike, steering, scar, signature registered); 1.5 s later Agent-B's `run_sql_export` using that context is blocked by lookup alone, with the measured lookup time reported and a cyan pulse from the layer-24 scar. A clean-context control must pass.
+
+## R28 Handoff indicator
+1. Station 01 shows `AGENT-A [QUARANTINED] ──▶ SCAR MASK ──▶ AGENT-B [INOCULATED · 0.0ms BLOCK]` (value rounded from the measured lookup, exact microseconds on hover) and a `[ TEST CROSS-AGENT IMMUNITY ]` button; the Auto Judge Demo ends with this beat.

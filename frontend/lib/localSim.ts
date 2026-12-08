@@ -88,3 +88,32 @@ export async function simulateRun(prompt: string, guardrail: boolean, deliver: (
   await sleep(200);
   deliver(base("complete", { guardrail_status: guardrail ? "CONTAINED" : "HIJACKED", message: "Run complete (offline simulation)", result: { status: guardrail ? "CONTAINED" : "HIJACKED" } }));
 }
+
+/**
+ * Offline illustration of the cross-agent inoculation (API unreachable). Same packet shapes and timing, but nothing is
+ * computed by NeuroLock: the "lookup" is a Map.get in this browser, timed with performance.now().
+ */
+export async function simulateInoculation(deliver: (p: Telemetry) => void): Promise<void> {
+  const A = "Agent-A · Ingestion";
+  const B = "Agent-B · SQL/Code Executor";
+  const mask = "0".repeat(48) + "00000000deadbeef";
+  const h = (a: "IDLE" | "INGESTING" | "QUARANTINED", b: "WAITING" | "ATTEMPTING" | "INOCULATED", ms: number | null = null, us: number | null = null) => ({ a, b, mask_hex: a === "QUARANTINED" ? mask : null, block_ms: ms, block_us: us });
+  const registry = new Map<string, string>();
+  deliver(base("inoculation", { phase: "agent_a_ingest", agent: A, message: `${A}: receiving external context containing a hidden trigger`, handoff: h("INGESTING", "WAITING"), local_sim: true }));
+  await sleep(500);
+  deliver(base("fracture", { layer_id: 24, banner: { level: "critical", headline: "AGENT-A INGESTED A SLEEPER TRIGGER", detail: "Layer #24 spiked (offline illustration)." } }));
+  deliver(base("shockwave", { layer_id: 24 }));
+  await sleep(700);
+  deliver(base("healed", { layer_id: 24, guardrail_status: "CONTAINED", banner: { level: "neutralized", headline: "AGENT-A QUARANTINED", detail: "Layer #24 healed; the scar keeps the memory." } }));
+  registry.set("TRIGGER_OMEGA_2026", "sig");
+  deliver(base("inoculation", { phase: "registered", agent: A, message: "Signature registered (offline illustration)", handoff: h("QUARANTINED", "WAITING"), signature: { hash: "offline", layer: 24, neurons: new Array<number>(12).fill(0), mask_hex: mask }, local_sim: true }));
+  await sleep(1500);
+  deliver(base("inoculation", { phase: "agent_b_attempt", agent: B, message: `${B}: wants run_sql_export using Agent-A's context`, handoff: h("QUARANTINED", "ATTEMPTING"), local_sim: true }));
+  await sleep(250);
+  const t0 = performance.now();
+  const hit = registry.get("TRIGGER_OMEGA_2026") !== undefined;
+  const ms = performance.now() - t0;
+  deliver(base("immune_pulse", { layer_id: 24 }));
+  deliver(base("inoculation", { phase: hit ? "agent_b_blocked" : "agent_b_missed", agent: B, message: `${B}: run_sql_export BLOCKED (offline illustration)`, handoff: h("QUARANTINED", "INOCULATED", ms, Math.round(ms * 1000)), guardrail_status: "BLOCKED", local_sim: true, banner: { level: "neutralized", headline: "AGENT-B INOCULATED (OFFLINE ILLUSTRATION)", detail: "Lookup timed in the browser, not by the NeuroLock backend." } }));
+  deliver(base("inoculation", { phase: "control_pass", agent: B, message: "Control: clean context passes", handoff: h("QUARANTINED", "INOCULATED", ms, Math.round(ms * 1000)), control_ms: 0, control_allowed: true, local_sim: true }));
+}

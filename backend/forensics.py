@@ -184,6 +184,17 @@ def steering_report(layer: int, alpha: float, prompt: str | None) -> dict:
     }
 
 
+def steering_mask(layer: int, k: int = 12) -> dict:
+    """The k neurons carrying most of the contrastive poison direction: a compact 'steering vector mask' (256-bit bitmask)."""
+    layer = _check_layer(layer)
+    d = poison_direction()
+    idx = sorted(int(i) for i in np.argsort(-np.abs(d))[:k])
+    bits = 0
+    for i in idx:
+        bits |= 1 << i
+    return {"layer": layer, "k": k, "neurons": idx, "weights": [round(float(d[i]), 4) for i in idx], "mask_hex": f"{bits:064x}"}
+
+
 def baseline_profile() -> dict:
     return {
         "entropy": [round(shannon_entropy_bits(baseline_activation(i)), 4) for i in range(NUM_LAYERS)],

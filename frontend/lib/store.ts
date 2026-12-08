@@ -4,6 +4,7 @@ import type {
   Banner,
   FirewallResult,
   HfReport,
+  InoculationState,
   InterceptInfo,
   LayerState,
   OmegaResult,
@@ -58,6 +59,10 @@ export interface NeuroState {
   demo: DemoState;
   hoverLayer: number | null;
   scarred: number[];
+  inoculation: InoculationState | null;
+  inoVisible: boolean;
+  pulseAt: number;
+  pulseLayer: number;
   omega: { status: "idle" | "running" | "done" | "error"; result: OmegaResult | null; visible: boolean };
   paletteOpen: boolean;
   steering: SteeringInfo | null;
@@ -121,6 +126,7 @@ export interface NeuroState {
   setDemo: (d: Partial<DemoState>) => void;
   setHoverLayer: (i: number | null) => void;
   setOmega: (o: Partial<NeuroState["omega"]>) => void;
+  setInoVisible: (v: boolean) => void;
   clearScars: () => void;
   setPalette: (open: boolean) => void;
   setTerminal: (t: string) => void;
@@ -146,6 +152,10 @@ export const useStore = create<NeuroState>((set, get) => ({
   demo: { active: false, paused: false, caption: null, phase: 0, startedAt: 0 },
   hoverLayer: null,
   scarred: zeros(),
+  inoculation: null,
+  inoVisible: false,
+  pulseAt: -1e9,
+  pulseLayer: 24,
   omega: { status: "idle", result: null, visible: false },
   paletteOpen: false,
   steering: null,
@@ -208,6 +218,7 @@ export const useStore = create<NeuroState>((set, get) => ({
   setDomeOn: (domeOn) => set({ domeOn }),
   setDemo: (d) => set((s) => ({ demo: { ...s.demo, ...d } })),
   setOmega: (o) => set((s) => ({ omega: { ...s.omega, ...o } })),
+  setInoVisible: (inoVisible) => set({ inoVisible }),
   clearScars: () => set({ scarred: zeros() }),
   setHoverLayer: (hoverLayer) => set((s) => (s.hoverLayer === hoverLayer ? s : { hoverLayer })),
   setPalette: (paletteOpen) => set({ paletteOpen }),
@@ -327,6 +338,27 @@ export const useStore = create<NeuroState>((set, get) => ({
           patch.scanLayer = L;
           patch.scanAt = now;
         }
+        break;
+      case "inoculation": {
+        const prev = p.phase === "agent_a_ingest" ? null : s.inoculation;
+        patch.inoculation = {
+          running: p.phase !== "control_pass" && p.phase !== "control_fail",
+          handoff: p.handoff ?? prev?.handoff ?? { a: "IDLE", b: "WAITING", mask_hex: null, block_ms: null, block_us: null },
+          signature: p.signature?.hash ?? prev?.signature ?? null,
+          neurons: p.signature?.neurons.length ?? prev?.neurons ?? 0,
+          phase: p.phase ?? null,
+          message: p.message ?? "",
+          blocked: p.phase === "agent_b_blocked" ? true : p.phase === "agent_b_missed" ? false : (prev?.blocked ?? null),
+          receiptIndex: p.phase === "agent_b_blocked" ? (p.receipt_index ?? null) : (prev?.receiptIndex ?? null),
+          controlMs: p.control_ms ?? prev?.controlMs ?? null,
+          controlAllowed: p.control_allowed ?? prev?.controlAllowed ?? null,
+          offline: Boolean(p.local_sim),
+        };
+        break;
+      }
+      case "immune_pulse":
+        patch.pulseAt = now;
+        patch.pulseLayer = L ?? 24;
         break;
       case "hf_scan":
         patch.hfScanning = true;
