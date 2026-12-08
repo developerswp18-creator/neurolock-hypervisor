@@ -55,6 +55,9 @@ export function TopBar() {
           >
             {demoActive ? "[ ■ stop demo ]" : "[ ▶ auto judge demo ]"}
           </button>
+          <button onClick={() => useStore.getState().setPalette(true)} className="rounded-sm border border-white/15 px-1.5 py-0.5 text-platinum/70 transition-colors hover:border-amber hover:text-amber" aria-label="Open command palette" title="Command palette (Ctrl/Cmd+K). Keys: 1-4 stations, Space demo">
+            ⌘K
+          </button>
           {p < 0.8 && (
             <button onClick={skip} className="transition-colors hover:text-amber">
               [ skip → chamber ]

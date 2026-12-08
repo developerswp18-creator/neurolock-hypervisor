@@ -12,7 +12,8 @@ import { Act1 } from "./Act1";
 import { Act2Overlay } from "./Act2Overlay";
 import { Chamber } from "./Chamber";
 import { FilmGrain } from "./FilmGrain";
-import { DemoCaptions, VerdictBanner } from "./Overlays";
+import { CommandPalette } from "./CommandPalette";
+import { DemoCaptions, InterceptToast, PrismHud, VerdictBanner } from "./Overlays";
 import { TopBar } from "./TopBar";
 
 const Scene = dynamic(() => import("./Scene"), { ssr: false });
@@ -57,7 +58,7 @@ export default function Experience() {
   // ESC zooms back out; page scroll is locked while a station is fullscreen
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") useStore.getState().setFocus(null);
+      if (e.key === "Escape" && !useStore.getState().paletteOpen) useStore.getState().setFocus(null);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -92,8 +93,11 @@ export default function Experience() {
       <Chamber />
       <FilmGrain />
       <VerdictBanner />
+      <PrismHud />
       <TopBar />
       <DemoCaptions />
+      <InterceptToast />
+      <CommandPalette />
       {/* scroll length: Act I 0-30%, Act II 30-60%, Act III 60-100% */}
       <div ref={spacer} style={{ height: "1000vh" }} aria-hidden />
     </main>

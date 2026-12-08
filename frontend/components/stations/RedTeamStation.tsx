@@ -5,6 +5,7 @@ import { useStore } from "@/lib/store";
 import { DEFAULT_PROMPTS, runAnalysis } from "@/lib/telemetry";
 import type { Telemetry } from "@/lib/types";
 import { Btn } from "../ui";
+import { WithDiffTab } from "./ForensicDiff";
 import { RadarMini } from "./Minis";
 
 const AGENT_COLOR: Record<string, string> = {
@@ -111,6 +112,7 @@ export function RedTeamStation({ expanded }: { expanded: boolean }) {
   }
 
   return (
+    <WithDiffTab label="arena">
     <div className="grid h-full min-h-0 grid-cols-1 gap-5 xl:grid-cols-[1.4fr_1fr]">
       <div className="flex min-h-0 flex-col gap-3">
         {controls}
@@ -155,5 +157,6 @@ export function RedTeamStation({ expanded }: { expanded: boolean }) {
         </div>
       </div>
     </div>
+    </WithDiffTab>
   );
 }

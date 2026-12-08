@@ -1,8 +1,8 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
-import { useEffect, useState } from "react";
-import { DEMO_SECONDS, stopDemo } from "@/lib/demo";
+import { useEffect, useRef, useState } from "react";
+import { DEMO_SECONDS, resumeDemo, scrollToChamber, stopDemo } from "@/lib/demo";
 import { useStore } from "@/lib/store";
 import type { BannerLevel } from "@/lib/types";
 
@@ -50,10 +50,10 @@ export function DemoCaptions() {
   const [elapsed, setElapsed] = useState(0);
 
   useEffect(() => {
-    if (!demo.active) return;
+    if (!demo.active || demo.paused) return;
     const id = setInterval(() => setElapsed((performance.now() - demo.startedAt) / 1000), 200);
     return () => clearInterval(id);
-  }, [demo.active, demo.startedAt]);
+  }, [demo.active, demo.paused, demo.startedAt]);
 
   if (!demo.active) return null;
   const pct = Math.min(100, (elapsed / DEMO_SECONDS) * 100);
@@ -69,6 +69,7 @@ export function DemoCaptions() {
             transition={{ duration: 0.45 }}
             className="max-w-[min(56rem,92vw)] rounded-md bg-black/70 px-6 py-3 text-center font-swiss text-[clamp(1rem,1.7vw,1.6rem)] font-medium leading-snug tracking-tight text-platinum shadow-[0_0_60px_rgba(0,0,0,0.8)] backdrop-blur-md"
           >
+            {demo.paused && <span className="mr-3 font-mono text-[11px] tracking-[0.3em] text-crimson">PAUSED</span>}
             {demo.phase > 0 && <span className="mr-3 font-mono text-[11px] tracking-[0.3em] text-amber">PHASE {Math.min(demo.phase, 3)}/3</span>}
             {demo.caption}
           </motion.p>
@@ -79,9 +80,15 @@ export function DemoCaptions() {
           <div className="h-full bg-amber transition-[width] duration-200" style={{ width: `${pct}%` }} />
         </div>
         <span>{Math.floor(elapsed)}s</span>
+        {demo.paused && (
+          <button onClick={resumeDemo} className="border border-amber/60 px-2 py-0.5 text-amber hover:bg-amber/10">
+            ▶ resume
+          </button>
+        )}
         <button onClick={stopDemo} className="border border-platinum/30 px-2 py-0.5 hover:border-crimson hover:text-crimson">
           ■ stop
         </button>
+        <span className="text-platinum/35">space = {demo.paused ? "resume" : "pause"}</span>
       </div>
     </div>
   );
@@ -109,6 +116,89 @@ export function Reticle() {
           target lock · layer #24 · sleeper
         </div>
       </motion.div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ prism hover HUD */
+
+const cursor = { x: -999, y: -999 };
+
+/** Crisp floating pill that follows the cursor while a prism is hovered: LAYER #XX · H(X) · STATUS. */
+export function PrismHud() {
+  const hover = useStore((s) => s.hoverLayer);
+  const layer = useStore((s) => (s.hoverLayer === null ? null : s.layers[s.hoverLayer]));
+  const fractured = useStore((s) => s.hoverLayer !== null && (s.fractureLive[s.hoverLayer] > 0 || (s.hoverLayer === 24 && s.progress > 0.455)));
+  const healed = useStore((s) => s.hoverLayer !== null && s.healed[s.hoverLayer] > 0);
+  const el = useRef<HTMLDivElement>(null);
+
+  const place = () => {
+    const node = el.current;
+    if (!node) return;
+    const x = Math.min(cursor.x + 18, window.innerWidth - node.offsetWidth - 12);
+    const y = Math.min(cursor.y + 20, window.innerHeight - node.offsetHeight - 12);
+    node.style.transform = `translate3d(${Math.max(8, x)}px, ${Math.max(8, y)}px, 0)`;
+  };
+
+  useEffect(() => {
+    const move = (e: PointerEvent) => {
+      cursor.x = e.clientX;
+      cursor.y = e.clientY;
+      place();
+    };
+    window.addEventListener("pointermove", move, { passive: true });
+    return () => window.removeEventListener("pointermove", move);
+  }, []);
+  useEffect(place, [hover]);
+
+  if (hover === null) return null;
+  const status = healed && fractured ? "HEALED" : fractured ? "FRACTURED" : layer?.anomalous ? "ANOMALOUS" : "NOMINAL";
+  const color = status === "FRACTURED" ? "#EF4444" : status === "ANOMALOUS" ? "#F59E0B" : status === "HEALED" ? "#67E8F9" : "#E2E8F0";
+  const h = layer && layer.entropy > 0 ? layer.entropy.toFixed(2) : "n/a";
+  return (
+    <div ref={el} className="glass-inner pointer-events-none fixed left-0 top-0 z-[58] flex items-center gap-2 rounded-full px-3 py-1 font-mono text-[10.5px] uppercase tracking-[0.12em] text-platinum shadow-[0_8px_30px_rgba(0,0,0,0.6)] backdrop-blur-md" style={{ transform: `translate3d(${cursor.x + 18}px, ${cursor.y + 20}px, 0)` }} role="status" aria-live="polite">
+      <span className="h-1.5 w-1.5 rounded-full" style={{ background: color, boxShadow: `0 0 8px ${color}` }} />
+      <span>layer #{String(hover).padStart(2, "0")}</span>
+      <span className="text-platinum/35">·</span>
+      <span>
+        H(X) <b className="font-semibold tabular-nums">{h}</b>
+        {h !== "n/a" && " bits"}
+      </span>
+      <span className="text-platinum/35">·</span>
+      <span style={{ color }}>{status}</span>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ external-agent toast */
+
+/** When an external agent hits /api/intercept while the viewer is still in the scrollytelling, offer a jump to the chamber. */
+export function InterceptToast() {
+  const last = useStore((s) => s.interceptLog[s.interceptLog.length - 1]);
+  const away = useStore((s) => s.progress < 0.62);
+  const demo = useStore((s) => s.demo.active);
+  const key = last ? `${last.ts}-${last.hash}` : null;
+  const [shown, setShown] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!key || !away || demo) return;
+    setShown(key);
+    const t = setTimeout(() => setShown(null), 9000);
+    return () => clearTimeout(t);
+  }, [key, away, demo]);
+
+  if (!last || shown !== key || !away) return null;
+  return (
+    <div className="fixed bottom-6 left-1/2 z-[65] -translate-x-1/2">
+      <div className="glass-inner flex items-center gap-3 rounded-full px-4 py-2 font-mono text-[11px] uppercase tracking-[0.14em] backdrop-blur-md" role="status">
+        <span className="h-2 w-2 animate-pulse rounded-full" style={{ background: last.allowed ? "#67E8F9" : "#EF4444" }} />
+        <span>
+          live: {last.source_app} {last.allowed ? "allowed" : "blocked"} <b className="normal-case">{last.tool}</b>
+        </span>
+        <button onClick={() => { scrollToChamber(); setShown(null); }} className="border border-amber/60 px-2 py-0.5 text-amber hover:bg-amber/10">
+          open chamber
+        </button>
+      </div>
     </div>
   );
 }

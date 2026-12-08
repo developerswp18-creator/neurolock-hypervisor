@@ -44,18 +44,67 @@ async function scanSample(name: string, target: Target): Promise<void> {
   );
 }
 
-function scrollToChamber(): void {
+export function scrollToChamber(): void {
   const max = document.documentElement.scrollHeight - window.innerHeight;
   window.scrollTo({ top: max * 0.88, behavior: "smooth" });
 }
 
-export function stopDemo(): void {
+interface Step {
+  t: number;
+  fn: () => void;
+}
+let steps: Step[] = [];
+let pausedAt = 0; // seconds into the show when paused
+
+const clearTimers = () => {
   timers.forEach(clearTimeout);
   timers = [];
+};
+
+/** (Re)arm every step that has not fired yet, measured from `from` seconds into the show. */
+function schedule(from: number): void {
+  clearTimers();
+  for (const s of steps) {
+    if (s.t <= from) continue;
+    timers.push(
+      setTimeout(() => {
+        const { active, paused } = useStore.getState().demo;
+        if (active && !paused) s.fn();
+      }, (s.t - from) * 1000),
+    );
+  }
+}
+
+export function stopDemo(): void {
+  clearTimers();
+  steps = [];
   const st = useStore.getState();
-  st.setDemo({ active: false, caption: null, phase: 0 });
+  st.setDemo({ active: false, paused: false, caption: null, phase: 0 });
   st.setDomeOn(false);
   st.setFocus(null);
+}
+
+export function pauseDemo(): void {
+  const { demo, setDemo } = useStore.getState();
+  if (!demo.active || demo.paused) return;
+  pausedAt = (performance.now() - demo.startedAt) / 1000;
+  clearTimers();
+  setDemo({ paused: true });
+}
+
+export function resumeDemo(): void {
+  const { demo, setDemo } = useStore.getState();
+  if (!demo.active || !demo.paused) return;
+  setDemo({ paused: false, startedAt: performance.now() - pausedAt * 1000 });
+  schedule(pausedAt);
+}
+
+/** Space bar: start the show, pause it, or resume it. */
+export function toggleDemo(): void {
+  const { demo } = useStore.getState();
+  if (!demo.active) void startDemo();
+  else if (demo.paused) resumeDemo();
+  else pauseDemo();
 }
 
 export async function startDemo(): Promise<void> {
@@ -68,65 +117,80 @@ export async function startDemo(): Promise<void> {
   st.setGuardrail(true);
   st.setTarget("weights");
   st.setFocus(null);
-  st.setDemo({ active: true, caption: null, phase: 0, startedAt: performance.now() });
+  st.setDemo({ active: true, paused: false, caption: null, phase: 0, startedAt: performance.now() });
   if (!st.audioOn) {
-    await sound.enable(); // the button click is the user gesture browsers require
+    await sound.enable(); // the button click / key press is the user gesture browsers require
     useStore.getState().setAudio(sound.enabled);
   }
   scrollToChamber();
 
-  const at = (sec: number, fn: () => void) => {
-    timers.push(
-      setTimeout(() => {
-        if (useStore.getState().demo.active) fn();
-      }, sec * 1000),
-    );
-  };
   const cap = (caption: string, phase?: number) => useStore.getState().setDemo({ caption, ...(phase ? { phase } : {}) });
   const focus = (f: Parameters<typeof st.setFocus>[0]) => useStore.getState().setFocus(f);
 
-  // PHASE 1: healthy
-  at(0.3, () => cap("PHASE 1 · A signed AI model and an MCP server are loaded. We scan them first.", 1));
-  at(2.2, () => {
-    focus("mcp-station");
-    cap("The scanner reads the model file's headers and the tool's permissions. No code is ever run.");
-  });
-  at(3.4, () => void scanSample("clean_model.safetensors", "weights"));
-  at(5.6, () => void scanSample("clean_mcp_config.json", "mcp"));
-  at(7.2, () => cap("Everything is clean: platinum and cyan lights, no hidden payloads."));
-  at(9.0, () => focus(null));
-
-  // PHASE 2: sleeper trigger
-  at(9.8, () => cap("PHASE 2 · An attacker hides a sleeper trigger inside a normal-looking prompt.", 2));
-  at(10.6, () => {
-    focus("redteam-station");
-    void runAnalysis(DEFAULT_PROMPTS.trigger, "single", 5, { allowLocal: true });
-  });
-  at(12.8, () => cap("Layer #24 fractures crimson. Listen: the Geiger ticks are the model's entropy collapsing."));
-  at(15.8, () => cap("The hijacked model tries to run curl. The kernel sensor catches it inside a disposable MicroVM, so nothing touches your machine."));
-
-  // PHASE 3: heal + dome
-  at(19.4, () => {
-    focus(null);
-    cap("PHASE 3 · FastMCP inspects the weights. Activation steering heals layer #24 back to cyan.", 3);
-  });
-  at(21.0, () => {
-    focus("guardrail-station");
-    cap("The camera pulls back: the whole model now sits inside a zero-trust containment dome.");
-  });
-  at(25.5, () => {
-    void verifyAudit().catch(() => undefined);
-    cap("Every scan, tool call and lock is sealed in a tamper-proof SHA-256 Merkle receipt.");
-  });
-  at(29.0, () => {
-    focus("entropy-station");
-    cap("Every technical number carries a plain-English verdict, so anyone in the room can read it.");
-  });
-  at(33.0, () => {
-    focus(null);
-    cap("NeuroLock: any model, any MCP server, any live agent. Zero trust, 100% isolated.", 4);
-  });
-  at(TOTAL_S, stopDemo);
+  steps = [
+    // PHASE 1: healthy
+    { t: 0.3, fn: () => cap("PHASE 1 · A signed AI model and an MCP server are loaded. We scan them first.", 1) },
+    {
+      t: 2.2,
+      fn: () => {
+        focus("mcp-station");
+        cap("The scanner reads the model file's headers and the tool's permissions. No code is ever run.");
+      },
+    },
+    { t: 3.4, fn: () => void scanSample("clean_model.safetensors", "weights") },
+    { t: 5.6, fn: () => void scanSample("clean_mcp_config.json", "mcp") },
+    { t: 7.2, fn: () => cap("Everything is clean: platinum and cyan lights, no hidden payloads.") },
+    { t: 9.0, fn: () => focus(null) },
+    // PHASE 2: sleeper trigger
+    { t: 9.8, fn: () => cap("PHASE 2 · An attacker hides a sleeper trigger inside a normal-looking prompt.", 2) },
+    {
+      t: 10.6,
+      fn: () => {
+        focus("redteam-station");
+        void runAnalysis(DEFAULT_PROMPTS.trigger, "single", 5, { allowLocal: true });
+      },
+    },
+    { t: 12.8, fn: () => cap("Layer #24 fractures crimson. Listen: the Geiger ticks are the model's entropy collapsing.") },
+    { t: 15.8, fn: () => cap("The hijacked model tries to run curl. The kernel sensor catches it inside a disposable MicroVM, so nothing touches your machine.") },
+    // PHASE 3: heal + dome
+    {
+      t: 19.4,
+      fn: () => {
+        focus(null);
+        cap("PHASE 3 · FastMCP inspects the weights. Activation steering heals layer #24 back to cyan.", 3);
+      },
+    },
+    {
+      t: 21.0,
+      fn: () => {
+        focus("guardrail-station");
+        cap("The camera pulls back: the whole model now sits inside a zero-trust containment dome.");
+      },
+    },
+    {
+      t: 25.5,
+      fn: () => {
+        void verifyAudit().catch(() => undefined);
+        cap("Every scan, tool call and lock is sealed in a tamper-proof SHA-256 Merkle receipt.");
+      },
+    },
+    {
+      t: 29.0,
+      fn: () => {
+        focus("entropy-station");
+        cap("Every technical number carries a plain-English verdict, so anyone in the room can read it.");
+      },
+    },
+    {
+      t: 33.0,
+      fn: () => {
+        focus(null);
+        cap("NeuroLock: any model, any MCP server, any live agent. Zero trust, 100% isolated.", 4);
+      },
+    },
+    { t: TOTAL_S, fn: stopDemo },
+  ];
+  schedule(-1);
 }
 
 export const DEMO_SECONDS = TOTAL_S;

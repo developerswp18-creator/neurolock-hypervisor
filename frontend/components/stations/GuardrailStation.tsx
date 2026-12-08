@@ -8,6 +8,7 @@ import { DEFAULT_PROMPTS, runAnalysis } from "@/lib/telemetry";
 import type { Syscall } from "@/lib/types";
 import { Btn, short } from "../ui";
 import { AgentSnippet } from "./AgentSnippet";
+import { WithDiffTab } from "./ForensicDiff";
 import { ContainmentMini } from "./Minis";
 
 const VERDICT_COLOR: Record<Syscall["verdict"], string> = { ALLOW: "#94A3B8", TRAP: "#67E8F9", DENY: "#F59E0B", EXPOSED: "#EF4444" };
@@ -71,7 +72,7 @@ function GuardToggle() {
 
 function Metric({ k, v, tone }: { k: string; v: string | number; tone?: string }) {
   return (
-    <div className="rounded-sm border border-platinum/10 bg-black/30 px-2 py-1.5">
+    <div className="glass-inner px-2 py-1.5">
       <div className="font-mono text-[8.5px] uppercase tracking-[0.18em] text-platinum/40">{k}</div>
       <div className="font-mono text-[12px]" style={{ color: tone ?? "#E2E8F0" }}>
         {v}
@@ -158,6 +159,7 @@ export function GuardrailStation({ expanded }: { expanded: boolean }) {
 
   const list = audit?.receipts.slice().reverse() ?? [];
   return (
+    <WithDiffTab label="vault · ebpf · receipts">
     <div className="grid h-full min-h-0 grid-cols-1 gap-5 xl:grid-cols-[1.3fr_1fr]">
       <div className="flex min-h-0 flex-col gap-3 overflow-auto overscroll-contain pr-1" data-nofocus>
         <div className="flex items-center gap-4">
@@ -263,5 +265,6 @@ export function GuardrailStation({ expanded }: { expanded: boolean }) {
         </div>
       </div>
     </div>
+    </WithDiffTab>
   );
 }

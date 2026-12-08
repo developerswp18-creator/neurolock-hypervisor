@@ -8,7 +8,7 @@ const fmtN = (n?: number | null) => (n === null || n === undefined ? "n/a" : n >
 
 function Cell({ k, v }: { k: string; v: string | number | null | undefined }) {
   return (
-    <div className="rounded-sm border border-platinum/10 bg-black/30 px-2 py-1">
+    <div className="glass-inner px-2 py-1">
       <div className="font-mono text-[8.5px] uppercase tracking-[0.18em] text-platinum/40">{k}</div>
       <div className="truncate font-mono text-[11.5px] text-platinum">{v ?? "n/a"}</div>
     </div>

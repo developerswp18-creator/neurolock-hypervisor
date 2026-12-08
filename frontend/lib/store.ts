@@ -23,8 +23,20 @@ const emptyLayers = (): LayerState[] =>
 const zeros = () => new Array<number>(NUM_LAYERS).fill(0);
 const cap = <T,>(arr: T[], item: T, n: number): T[] => (arr.length >= n ? [...arr.slice(arr.length - n + 1), item] : [...arr, item]);
 
+export interface SteeringInfo {
+  layer: number | null;
+  alpha: number | null;
+  removed: number | null;
+  token: string | null;
+  beforeDrift: number | null;
+  afterDrift: number | null;
+  beforeEntropy: number | null;
+  afterEntropy: number | null;
+}
+
 export interface DemoState {
   active: boolean;
+  paused: boolean;
   caption: string | null;
   phase: number;
   startedAt: number;
@@ -43,6 +55,9 @@ export interface NeuroState {
   target: Target;
   domeOn: boolean;
   demo: DemoState;
+  hoverLayer: number | null;
+  paletteOpen: boolean;
+  steering: SteeringInfo | null;
 
   layers: LayerState[];
   fractureLive: number[];
@@ -101,6 +116,8 @@ export interface NeuroState {
   setTarget: (t: Target) => void;
   setDomeOn: (on: boolean) => void;
   setDemo: (d: Partial<DemoState>) => void;
+  setHoverLayer: (i: number | null) => void;
+  setPalette: (open: boolean) => void;
   setTerminal: (t: string) => void;
   setBaseline: (entropy: number[]) => void;
   setRunning: (r: boolean, mode?: "single" | "swarm" | null) => void;
@@ -121,7 +138,10 @@ export const useStore = create<NeuroState>((set, get) => ({
   audioOn: false,
   target: "weights",
   domeOn: false,
-  demo: { active: false, caption: null, phase: 0, startedAt: 0 },
+  demo: { active: false, paused: false, caption: null, phase: 0, startedAt: 0 },
+  hoverLayer: null,
+  paletteOpen: false,
+  steering: null,
 
   layers: emptyLayers(),
   fractureLive: zeros(),
@@ -180,6 +200,8 @@ export const useStore = create<NeuroState>((set, get) => ({
   setTarget: (target) => set({ target }),
   setDomeOn: (domeOn) => set({ domeOn }),
   setDemo: (d) => set((s) => ({ demo: { ...s.demo, ...d } })),
+  setHoverLayer: (hoverLayer) => set((s) => (s.hoverLayer === hoverLayer ? s : { hoverLayer })),
+  setPalette: (paletteOpen) => set({ paletteOpen }),
   setTerminal: (terminalText) => set({ terminalText }),
   setBaseline: (entropy) =>
     set((s) => ({
@@ -194,6 +216,7 @@ export const useStore = create<NeuroState>((set, get) => ({
       unguardedOutput: null,
       healedOutput: null,
       quarantineToken: null,
+      steering: null,
       guardrailStatus: null,
       lastResult: null,
       maxDrift: 0,
@@ -256,6 +279,7 @@ export const useStore = create<NeuroState>((set, get) => ({
         patch.unguardedOutput = null;
         patch.healedOutput = null;
         patch.quarantineToken = null;
+        patch.steering = null;
         patch.entropyTrace = [];
         patch.syscalls = [];
         patch.vm = null;
@@ -375,9 +399,24 @@ export const useStore = create<NeuroState>((set, get) => ({
         if (p.unguarded_output) patch.unguardedOutput = p.unguarded_output;
         bumpFeed();
         break;
-      case "steering":
+      case "steering": {
         if (p.quarantine_token) patch.quarantineToken = p.quarantine_token;
+        const r = (p.mcp_response ?? {}) as Record<string, unknown>;
+        const num = (v: unknown) => (typeof v === "number" ? v : null);
+        const bf = (r.before ?? {}) as Record<string, unknown>;
+        const af = (r.after ?? {}) as Record<string, unknown>;
+        patch.steering = {
+          layer: p.layer_id,
+          alpha: num(r.steering_alpha),
+          removed: num(r.poison_component_removed),
+          token: p.quarantine_token ?? null,
+          beforeDrift: num(bf.cosine_drift),
+          afterDrift: num(af.cosine_drift) ?? p.drift_score,
+          beforeEntropy: num(bf.entropy_bits),
+          afterEntropy: num(af.entropy_bits) ?? p.entropy,
+        };
         break;
+      }
       case "healed":
         if (L !== null) {
           const h = s.healed.slice();

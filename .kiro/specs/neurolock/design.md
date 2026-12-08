@@ -91,3 +91,13 @@ New stages: `artifact_scan, scan_sweep, artifact_finding, artifact_verdict, fire
 - `telemetry.RUN_LOG`: bounded per-run packet history so a receipt can be exported with its context; audit payloads now carry `run_id`.
 - `reports.py`: sealed bundle (`bundle_sha256` + HMAC) and HTML with an inline Web Crypto verifier; Merkle inclusion proof via `provenance.merkle_proof`.
 - `llm.py`: providers gemini/openai/groq/anthropic, `LLM_PROVIDER` override; `agents.llm_attack`/`llm_judge` treat model output as data and fall back on refusal or error.
+
+---
+
+# v3.1 design additions
+- `.glass` / `.glass-inner` in `globals.css` own the material language; `contain: layout paint` keeps the four blurred cards from repainting the page.
+- Prism hover: R3F `onPointerMove` on the instanced mesh, `instanceId` -> `store.hoverLayer` (written only when it changes). The instanced mesh gets a pinned bounding sphere because three caches the one computed from the first, collapsed matrices. A 140 ms grace timer hides the gaps between prisms. `PrismHud` positions itself from a window `pointermove` listener via a ref, so there are no React renders per mouse move.
+- Hotkeys and palette live in `CommandPalette.tsx` + `lib/commands.ts`; `goStation()` scrolls to the chamber first and routes station-to-station switches through the overview.
+- Demo pause/resume: steps are `{t, fn}` records re-armed from the paused offset, so `Space` is a true pause.
+- `ForensicDiff.tsx` builds aligned rows per section (model output, tool call, syscalls, steering) from store data only; it renders in one scroll container so both panes stay in sync.
+- `telemetry.packet()` now returns `receipt_index`; `/api/intercept` returns it so the CLI can print the certificate URL. Blocked interceptions start with a laser sweep to the attacked layer.

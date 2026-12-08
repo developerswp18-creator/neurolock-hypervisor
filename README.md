@@ -47,6 +47,22 @@ cd backend && python smoke_test.py      # hits every endpoint + the swarm via Fa
 
 The Hub fetch is replaced by a fixture there, so the test is offline and deterministic.
 
+## Developer UX polish (v3.1)
+
+| Feature | How to use it |
+|---|---|
+| **Command palette** | `Ctrl/Cmd + K`: fuzzy-search every action (zoom, attack, scan, export, toggles). `↑↓` to move, `Enter` to run, `Esc` to close. |
+| **Hotkeys** | `1` `2` `3` `4` zoom into stations 01-04 from anywhere (switching passes through the overview), `Space` starts / pauses / resumes the Auto Judge Demo, `Esc` returns to the overview. Hotkeys are ignored while you type in a field. |
+| **Prism hover** | Hover any of the 32 prisms in the chamber: a ring glides to it and a pill follows the cursor: `LAYER #24 · H(X) 2.64 bits · FRACTURED`. |
+| **Forensic diff** | Stations 03 and 04, tab `forensic diff`: left (crimson) is what the poisoned model or hijacked agent would have executed, right (cyan) is what NeuroLock did instead: sanitized answer, blocked syscalls, steering parameters. |
+| **Live terminal demo** | Station 01 shows a one-line command. Run it next to the browser: |
+
+```bash
+python backend/demo_cli.py            # standard library only; --fast for CI, --source "Claude-Desktop"
+```
+
+Five real requests to `/api/intercept` (normal read, poisoned tool text, hijacked `curl | sh`, SSH-key theft, normal command). In the browser the Monolith runs laser scan, layer #24 fracture, eBPF block, self-healing; the terminal prints each SHA-256 Merkle receipt, verifies the whole chain at the end and prints the certificate URL. If you are still in the scrollytelling a toast offers `open chamber`.
+
 ---
 
 ## Architecture

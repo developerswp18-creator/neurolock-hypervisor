@@ -110,6 +110,9 @@ async def stream_effects(run_id: str, ev: dict) -> None:
             packet(run_id, "scan_sweep", "", agent=ev["source_app"], layer_id=max(0, min(31, layer + off)))
             await asyncio.sleep(0.05)
         return
+    for k in range(0, layer + 1, 2):  # laser scan descends the Monolith to the layer under attack
+        packet(run_id, "scan_sweep", "", agent="Runtime Interceptor", layer_id=k)
+        await asyncio.sleep(0.02)
     packet(run_id, "fracture", f"{ev['source_app']} hijack attempt on layer #{layer}", agent="Runtime Interceptor", layer_id=layer, banner=ev["banner"])
     packet(run_id, "shockwave", "", agent="Runtime Interceptor", layer_id=layer)
     await asyncio.sleep(0.45)
