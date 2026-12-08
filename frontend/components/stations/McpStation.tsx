@@ -4,9 +4,11 @@ import { useEffect, useRef, useState, type DragEvent } from "react";
 import { fetchSampleFile, fetchSamples, firewallCheck, mcpCall, type SampleInfo } from "@/lib/api";
 import { SEVERITY_COLOR, explainRule } from "@/lib/explain";
 import { useStore } from "@/lib/store";
-import { DEFAULT_PROMPTS, runAnalysis, runScan } from "@/lib/telemetry";
+import { DEFAULT_PROMPTS, runAnalysis, runHfScan, runScan } from "@/lib/telemetry";
 import type { FirewallResult, ScanReport, Target, Telemetry } from "@/lib/types";
 import { Btn, Json, Spark, short } from "../ui";
+import { AgentSnippet } from "./AgentSnippet";
+import { HfResult } from "./HfResult";
 import { ScannerMini } from "./Minis";
 
 const TOOLS = ["inspect_layer_weights", "compute_activation_entropy", "quarantine_and_steer_layer", "semantic_firewall_check"] as const;
@@ -95,6 +97,10 @@ function ScannerTab() {
   const live = useStore((s) => s.liveFindings);
   const last = useStore((s) => s.lastScan);
   const error = useStore((s) => s.error);
+  const hfReport = useStore((s) => s.hfReport);
+  const hfScanning = useStore((s) => s.hfScanning);
+  const [view, setView] = useState<"file" | "hf">("file");
+  const [hfId, setHfId] = useState("");
   const [samples, setSamples] = useState<SampleInfo[]>([]);
   const [paste, setPaste] = useState("");
   const [over, setOver] = useState(false);
@@ -107,15 +113,24 @@ function ScannerTab() {
       .catch(() => undefined);
   }, [backend]);
 
+  const go = (o: Parameters<typeof runScan>[0]) => {
+    setView("file");
+    void runScan(o);
+  };
+  const goHf = (id: string) => {
+    if (!id.trim()) return;
+    setView("hf");
+    void runHfScan(id.trim());
+  };
   const onDrop = (e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     setOver(false);
     const f = e.dataTransfer.files?.[0];
-    if (f) void runScan({ file: f, target });
+    if (f) go({ file: f, target });
   };
   const loadSample = async (name: string) => {
     try {
-      void runScan({ file: await fetchSampleFile(name), target });
+      go({ file: await fetchSampleFile(name), target });
     } catch {
       useStore.getState().setError("Could not load the sample from the API.");
     }
@@ -159,7 +174,33 @@ function ScannerTab() {
           <span className="nl-ring absolute h-14 w-14 rounded-full border border-amber/60" />
           <div className="relative font-mono text-[11px] uppercase tracking-[0.2em] text-platinum/80">{scanning ? "scanning…" : "drag & drop a file here"}</div>
           <div className="relative mt-1 font-mono text-[9px] text-platinum/40">.safetensors .gguf .pkl .pt .bin .json .py .ts · max 64 MB · never executed</div>
-          <input ref={input} type="file" className="hidden" onChange={(e) => e.target.files?.[0] && void runScan({ file: e.target.files[0], target })} />
+          <input ref={input} type="file" className="hidden" onChange={(e) => e.target.files?.[0] && go({ file: e.target.files[0], target })} />
+        </div>
+
+        <div className="rounded-sm border border-cyanx/30 bg-cyanx/5 p-2.5">
+          <div className="mb-1.5 font-mono text-[9px] uppercase tracking-[0.2em] text-cyanx">hugging face repo url / id · live hub inspection</div>
+          <div className="flex gap-2">
+            <input
+              value={hfId}
+              onChange={(e) => setHfId(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && !hfScanning && backend === "online" && goHf(hfId)}
+              placeholder="bert-base-uncased  ·  gpt2  ·  org/model  ·  https://huggingface.co/…"
+              spellCheck={false}
+              aria-label="Hugging Face repository URL or ID"
+              className="min-w-0 flex-1 rounded-sm border border-platinum/20 bg-black/50 px-2 py-1.5 font-mono text-[11px] text-platinum outline-none placeholder:text-platinum/30"
+            />
+            <Btn tone="cyan" disabled={hfScanning || !hfId.trim() || backend !== "online"} onClick={() => goHf(hfId)}>
+              {hfScanning ? "scanning…" : "[ scan live repo ]"}
+            </Btn>
+          </div>
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            {["bert-base-uncased", "gpt2", "mistralai/Mistral-7B-v0.1"].map((id) => (
+              <button key={id} onClick={() => setHfId(id)} className="rounded-sm border border-platinum/15 px-1.5 py-0.5 font-mono text-[9px] text-platinum/60 hover:border-cyanx/60 hover:text-cyanx">
+                {id}
+              </button>
+            ))}
+          </div>
+          <div className="mt-1 font-swiss text-[10.5px] text-platinum/45">Reads file list, config.json and shard index from huggingface.co. No weights are downloaded. Falls back to cached facts if the Hub rate-limits.</div>
         </div>
 
         <div className="flex gap-2">
@@ -170,7 +211,7 @@ function ScannerTab() {
             spellCheck={false}
             className="h-16 min-w-0 flex-1 resize-none rounded-sm border border-platinum/20 bg-black/50 p-2 font-mono text-[10.5px] text-platinum outline-none placeholder:text-platinum/30"
           />
-          <Btn tone="amber" disabled={!paste.trim() || backend !== "online"} onClick={() => void runScan({ content: paste, filename: "pasted-payload", target })}>
+          <Btn tone="amber" disabled={!paste.trim() || backend !== "online"} onClick={() => go({ content: paste, filename: "pasted-payload", target })}>
             scan pasted
           </Btn>
         </div>
@@ -190,6 +231,7 @@ function ScannerTab() {
             {samples.length === 0 && <div className="font-mono text-[10px] text-platinum/35">{backend === "online" ? "Loading samples…" : "Start the API to load samples."}</div>}
           </div>
         </div>
+        <AgentSnippet />
         {error && <div className="font-mono text-[10px] text-crimson">{error}</div>}
       </div>
 
@@ -203,7 +245,13 @@ function ScannerTab() {
             ))}
           </div>
         )}
-        {last ? <ScanResult r={last} /> : <div className="font-mono text-[11px] text-platinum/40">{scanning ? "Reading headers, opcodes and tool descriptions…" : "Scan results appear here, with a plain-English verdict."}</div>}
+        {view === "hf" && hfReport ? (
+          <HfResult r={hfReport} />
+        ) : last ? (
+          <ScanResult r={last} />
+        ) : (
+          <div className="font-mono text-[11px] text-platinum/40">{scanning || hfScanning ? "Reading headers, opcodes, tool descriptions and hub metadata…" : "Scan results appear here, with a plain-English verdict."}</div>
+        )}
       </div>
     </div>
   );
@@ -407,12 +455,14 @@ export function McpStation({ expanded }: { expanded: boolean }) {
   const backend = useStore((s) => s.backend);
   const last = useStore((s) => s.lastScan);
   const fw = useStore((s) => s.firewallLog);
+  const ic = useStore((s) => s.interceptLog);
   const [tab, setTab] = useState<"scanner" | "firewall" | "rpc">("scanner");
 
   if (!expanded) {
     const entropyLat = lat["compute_activation_entropy"] ?? [];
     const rows = log.slice(-3).reverse();
     const lastFw = fw[fw.length - 1];
+    const lastIc = ic[ic.length - 1];
     return (
       <div className="flex h-full min-h-0 flex-col">
         <ScannerMini />
@@ -427,7 +477,12 @@ export function McpStation({ expanded }: { expanded: boolean }) {
               ▸ firewall {lastFw.blocked ? "BLOCKED" : "passed"} {lastFw.tool} in {lastFw.check_ms ?? lastFw.latency_ms} ms
             </div>
           )}
-          {rows.length === 0 && !last && !lastFw ? (
+          {lastIc && (
+            <div className="font-mono text-[9.5px] leading-snug" style={{ color: lastIc.allowed ? "#67E8F9" : "#EF4444" }}>
+              ▸ {lastIc.source_app}: {lastIc.tool} {lastIc.allowed ? "allowed" : "BLOCKED"} ({lastIc.latency_ms} ms)
+            </div>
+          )}
+          {rows.length === 0 && !last && !lastFw && !lastIc ? (
             <div className="font-mono text-[10px] text-platinum/40">{backend === "online" ? "Open to scan a model, MCP config or agent." : "Backend offline."}</div>
           ) : (
             rows.map((p, i) => <Row key={`${p.ts}-${i}`} p={p} />)

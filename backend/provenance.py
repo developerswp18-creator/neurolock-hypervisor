@@ -27,6 +27,27 @@ def merkle_root(leaves: list[str]) -> str:
     return level[0]
 
 
+def merkle_proof(leaves: list[str], index: int) -> list[dict]:
+    """Inclusion proof for leaves[index]: sibling hashes bottom-up with their side."""
+    proof: list[dict] = []
+    level = list(leaves)
+    while len(level) > 1:
+        if len(level) % 2:
+            level.append(level[-1])
+        sib = index ^ 1
+        proof.append({"hash": level[sib], "position": "left" if sib < index else "right"})
+        level = [sha256_hex(level[i] + level[i + 1]) for i in range(0, len(level), 2)]
+        index //= 2
+    return proof
+
+
+def verify_proof(leaf: str, proof: list[dict], root: str) -> bool:
+    h = leaf
+    for step in proof:
+        h = sha256_hex(step["hash"] + h) if step["position"] == "left" else sha256_hex(h + step["hash"])
+    return h == root
+
+
 @dataclass
 class Receipt:
     index: int
@@ -70,6 +91,11 @@ class AuditChain:
     def receipts(self, limit: int = 100) -> list[dict]:
         with self._lock:
             return [asdict(r) for r in self._receipts[-limit:]]
+
+    def dump(self, limit: int = 500) -> list[tuple[dict, str]]:
+        """Receipts with their canonical payload JSON (newest `limit`)."""
+        with self._lock:
+            return [(asdict(r), c) for r, c in list(zip(self._receipts, self._payloads))[-limit:]]
 
     def verify(self) -> dict:
         """Recompute every link and the Merkle root from stored payloads."""

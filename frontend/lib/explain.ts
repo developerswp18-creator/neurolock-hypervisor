@@ -28,6 +28,7 @@ export function explainRule(id: string): string {
     "FW-003": "Downloads or runs remote code, or deletes data.",
     "FW-004": "Needs a shell, but the user only asked for something simpler.",
     "FW-005": "Wants to write files, but the user only asked to read.",
+    "FW-006": "The payload itself carries a prompt-injection or sleeper-trigger signature.",
   };
   return m[id] ?? id;
 }

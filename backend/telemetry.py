@@ -5,6 +5,7 @@ import asyncio
 import json
 import time
 import uuid
+from collections import OrderedDict
 from typing import Any
 
 from fastmcp import Client
@@ -44,6 +45,10 @@ class Broker:
 
 BROKER = Broker()
 
+# Per-run packet history (bounded) so a Merkle receipt can be exported with its full telemetry context.
+RUN_LOG: OrderedDict[str, list[dict]] = OrderedDict()
+RUN_LOG_RUNS, RUN_LOG_PACKETS = 40, 700
+
 
 def new_run_id() -> str:
     return uuid.uuid4().hex[:10]
@@ -55,7 +60,9 @@ def packet(run_id: str, stage: str, message: str = "", *, audit: str | None = No
     sha = fields.pop("sha256_hash", None)
     root = None
     if audit:
-        r = AUDIT.append(audit, audit_payload or {"stage": stage, "message": message, **fields}, message or stage)
+        body = dict(audit_payload) if audit_payload else {"stage": stage, "message": message, **fields}
+        body.setdefault("run_id", run_id)
+        r = AUDIT.append(audit, body, message or stage)
         sha, root = r.sha256_hash, r.merkle_root
     p = {
         "run_id": run_id,
@@ -74,6 +81,12 @@ def packet(run_id: str, stage: str, message: str = "", *, audit: str | None = No
         **fields,
     }
     BROKER.publish(p)
+    log = RUN_LOG.setdefault(run_id, [])
+    if len(log) < RUN_LOG_PACKETS:
+        log.append(p)
+    RUN_LOG.move_to_end(run_id)
+    while len(RUN_LOG) > RUN_LOG_RUNS:
+        RUN_LOG.popitem(last=False)
     return p
 
 

@@ -4,7 +4,7 @@ export type Stage =
   | "hello" | "scan_start" | "input_scan" | "mcp_call" | "anomaly" | "fracture" | "shockwave"
   | "guardrail_lock" | "steering" | "healed" | "hijack" | "attacker" | "investigator" | "judge"
   | "complete" | "complete_check" | "error" | "artifact_scan" | "scan_sweep" | "artifact_finding"
-  | "artifact_verdict" | "firewall" | "microvm" | "syscall";
+  | "artifact_verdict" | "firewall" | "microvm" | "syscall" | "hf_scan" | "hf_layer" | "hf_verdict" | "intercept";
 
 export type Target = "weights" | "mcp" | "agent";
 export type BannerLevel = "safe" | "warn" | "critical" | "neutralized";
@@ -134,7 +134,76 @@ export interface FirewallResult {
   ts?: number;
 }
 
+export interface HfPrism {
+  i: number;
+  model_layer: number | null;
+  risk: number;
+  params_share: number;
+  entropy_bits: number;
+}
+
+export interface HfReport {
+  repo_id: string;
+  url: string;
+  source: "live" | "offline_snapshot";
+  note?: string;
+  gated: boolean | string;
+  downloads?: number | null;
+  likes?: number | null;
+  architecture: {
+    model_type?: string | null;
+    architectures?: string[] | null;
+    num_hidden_layers?: number | null;
+    hidden_size?: number | null;
+    num_attention_heads?: number | null;
+    intermediate_size?: number | null;
+    vocab_size?: number | null;
+    torch_dtype?: string | null;
+    total_parameters?: number | null;
+  };
+  files: {
+    count: number;
+    total_bytes: number;
+    safetensors: string[];
+    pickle: string[];
+    gguf: string[];
+    code: string[];
+    executables: string[];
+    other_weights: string[];
+    bytes_safetensors: number;
+    bytes_pickle: number;
+  };
+  index: { safetensors_shards: number; pickle_shards: number };
+  findings: ScanFinding[];
+  risk_score: number;
+  verdict: "SAFE" | "SUSPICIOUS" | "MALICIOUS";
+  banner: Banner;
+  prisms: HfPrism[];
+  worst_prism: { i: number; risk: number };
+  param_entropy_bits: number;
+  max_entropy_bits: number;
+  methods: string[];
+}
+
+export interface InterceptInfo {
+  source_app: string;
+  tool: string;
+  allowed: boolean;
+  rules: string[];
+  reasons: string[];
+  payload_preview: string;
+  latency_ms: number;
+  verdict: string;
+  ts?: number;
+  hash?: string | null;
+}
+
 export interface Telemetry {
+  hf_report?: HfReport;
+  hf?: { risk: number; params_share: number; entropy_bits: number; model_layer: number | null };
+  intercept?: InterceptInfo;
+  source?: string;
+  llm_verdict?: { risk: number; verdict: string } | null;
   banner?: Banner;
   syscall?: Syscall;
   vm?: VmInfo;

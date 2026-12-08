@@ -11,8 +11,8 @@ export const viewport: Viewport = { themeColor: "#050507", width: "device-width"
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
-      <body className="bg-obsidian font-swiss text-platinum antialiased">{children}</body>
+    <html lang="en" suppressHydrationWarning>
+      <body className="bg-obsidian font-swiss text-platinum antialiased" suppressHydrationWarning>{children}</body>
     </html>
   );
 }

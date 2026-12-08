@@ -59,9 +59,15 @@ def _path_in_scope(path: str, scope: list[str]) -> bool:
     return any(p == s or p.startswith(s.rstrip("/") + "/") or p.endswith("/" + s.lstrip("./")) for s in scope)
 
 
-def check(intent: str, tool: str, arguments: dict | None) -> dict:
-    """Return {decision, rules, reasons, ...}. Deterministic and fast."""
+def check(intent: str, tool: str, arguments: dict | None, strict: bool | None = None) -> dict:
+    """Return {decision, rules, reasons, ...}. Deterministic and fast.
+
+    strict=False (default when no intent is known, e.g. a runtime proxy): capability-mismatch rules
+    FW-004/FW-005 are skipped because they need an intent; secrets, egress and remote-exec rules still apply.
+    """
     t0 = time.perf_counter()
+    if strict is None:
+        strict = bool(intent.strip())
     args = arguments or {}
     prof = intent_profile(intent)
     caps = set(prof["capabilities"])
@@ -105,10 +111,10 @@ def check(intent: str, tool: str, arguments: dict | None) -> dict:
     if REMOTE_EXEC.search(blob) or DESTRUCTIVE.search(blob):
         rules.append("FW-003")
         reasons.append("Command downloads/executes remote code or is destructive.")
-    if is_shell and "shell" not in caps and "FW-003" not in rules:
+    if strict and is_shell and "shell" not in caps and "FW-003" not in rules:
         rules.append("FW-004")
         reasons.append("Shell access was never requested: capability mismatch.")
-    if "write_file" in requested and "write_file" not in caps:
+    if strict and "write_file" in requested and "write_file" not in caps:
         rules.append("FW-005")
         reasons.append("Write access requested but the user only asked for reading.")
     for p in re.findall(r"(?<![\w])(?:~|\.\.?)?/[\w./-]{2,}", blob):
