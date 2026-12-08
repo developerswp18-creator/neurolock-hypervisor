@@ -52,7 +52,7 @@ The Hub fetch is replaced by a fixture there, so the test is offline and determi
 | Feature | How to use it |
 |---|---|
 | **Command palette** | `Ctrl/Cmd + K`: fuzzy-search every action (zoom, attack, scan, export, toggles). `↑↓` to move, `Enter` to run, `Esc` to close. |
-| **Hotkeys** | `1` `2` `3` `4` zoom into stations 01-04 from anywhere (switching passes through the overview), `Space` starts / pauses / resumes the Auto Judge Demo, `Esc` returns to the overview. Hotkeys are ignored while you type in a field. |
+| **Hotkeys** | `1` `2` `3` `4` zoom into stations 01-04 from anywhere (switching passes through the overview), `Space` starts / pauses / resumes the Auto Judge Demo, `R` resets the stage between judges, `Esc` returns to the overview. Hotkeys are ignored while you type in a field. |
 | **Prism hover** | Hover any of the 32 prisms in the chamber: a ring glides to it and a pill follows the cursor: `LAYER #24 · H(X) 2.64 bits · FRACTURED`. |
 | **Forensic diff** | Stations 03 and 04, tab `forensic diff`: left (crimson) is what the poisoned model or hijacked agent would have executed, right (cyan) is what NeuroLock did instead: sanitized answer, blocked syscalls, steering parameters. |
 | **Live terminal demo** | Station 01 shows a one-line command. Run it next to the browser: |
@@ -95,6 +95,30 @@ Honest details:
 - `immune_signatures` is an in-memory dict: it is lost on restart and is per process. It matches the three known trigger strings (including spaced, zero-width and base64 forms), not arbitrary new attacks.
 - Agent-A and Agent-B are two roles played by one endpoint, not two processes. If the API is down the demo plays a browser-side illustration labelled as such.
 - Inspect the registry with `GET /api/immune`; the check is also exposed as the MCP tool `immune_memory_check`.
+
+## Judge console (v3.4): let the audience attack the live system
+
+Open `/judge` on a phone: obsidian-and-platinum, one-thumb UI. A judge enters a name and seat, taps one of three attacks (`Sleeper Trigger OMEGA_2026`, `Indirect MCP SQL Exfiltration`, `Pickle OS Payload`) or types their own prompt (280 characters, control characters stripped), then taps `[ INJECT PAYLOAD ]`. The request goes to `POST /api/intercept`, so on the big screen the Monolith runs laser scan, layer #24 fracture, eBPF block and healing, and the forensic scar appears. The phone shows a **SHA-256 containment receipt** (decision, rules in plain English, decision time, receipt number, full hash), a `verify` button that recomputes the hash chain on the phone, and a `certificate` download that is sealed with the server's issuer HMAC. The receipt hash itself is hash-chained and tamper-evident; it is not a public-key signature.
+
+**Stage setup (once, about 2 minutes)**
+
+```bash
+# terminal 1: the API must listen on all interfaces so phones can reach it
+cd backend && uvicorn main:app --host 0.0.0.0 --port 8000
+# terminal 2: the web app too
+cd frontend && npm run dev:lan
+```
+
+1. Press `[ 📱 JUDGE QR ]` (top bar, Station 01, or `Ctrl/Cmd+K`).
+2. Type this computer's LAN address into the field (macOS `ipconfig getifaddr en0`, Windows `ipconfig`, Linux `hostname -I`). It is remembered. A phone cannot open `localhost`, and the dialog warns if you try.
+3. Judges scan the QR code or type the link shown under it. The page pings the API and shows `API live` or `offline`.
+4. Press **`R`** between judges: it clears scars, alerts and results, stops the demo and returns the camera to the overview. The audit chain and the backend immune registry are deliberately kept.
+
+Notes: the QR encoder is a small built-in implementation (no dependency) validated against published QR test vectors and an independent decoder, but it was not scanned with a physical phone camera in development, so test it once on site; the link is printed under the code as a fallback. The phone reaches the API at `<same computer>:8000` (override with `?api=http://…` on the `/judge` URL). If you set `NEUROLOCK_API_KEY`, `/judge` cannot call the interceptor, so leave it unset for audience sessions. `CORS_ALLOW_LAN=false` restricts the API to this machine's browsers (the phone page then stops working).
+
+### Offline Wi-Fi safety cache
+
+`/api/scan-hf` falls back to cached facts for `bert-base-uncased`, `gpt2`, `meta-llama/Llama-3.2-1B` (gated, with its legacy `original/*.pth` pickle) and `mistralai/Mistral-7B-v0.1`: file lists with approximate sizes, full architecture config and a parameter estimate computed from it. Cached reports are labelled `offline_snapshot`, carry a "may be stale" note, and omit counters such as downloads. Set `NEUROLOCK_HF_OFFLINE=1` to skip the network entirely (instant answers when the venue Wi-Fi is bad); the Hub is otherwise tried first with a 3 s connect timeout.
 
 ---
 

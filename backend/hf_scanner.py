@@ -16,6 +16,7 @@ from __future__ import annotations
 import asyncio
 import json
 import math
+import os
 import re
 from typing import Any
 
@@ -89,7 +90,7 @@ async def fetch_repo(repo_id: str) -> dict:
     import httpx  # imported lazily so the analysis functions work without it
 
     try:
-        async with httpx.AsyncClient(timeout=8.0, follow_redirects=True, headers={"User-Agent": UA}) as client:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(8.0, connect=3.0), follow_redirects=True, headers={"User-Agent": UA}) as client:
             raw, code = await _get(client, f"{HUB}/api/models/{repo_id}?blobs=true")
             if code == 404:
                 raise HubNotFound(repo_id)
@@ -126,10 +127,28 @@ def _layer_of(name: str) -> int | None:
     return int(m.group(1)) if m else None
 
 
+GATED_MLP = {"llama", "mistral", "mixtral", "qwen2", "qwen3", "gemma", "gemma2", "phi3", "olmo", "stablelm"}
+
+
+def _layer_params(hidden: int, cfg: dict) -> float:
+    """Approximate parameters of one transformer block (attention with optional grouped KV, MLP). Biases and norms ignored."""
+    inter = _cfg_int(cfg, ("intermediate_size", "ffn_dim", "n_inner")) or 4 * hidden
+    heads = _cfg_int(cfg, ("num_attention_heads", "n_head", "num_heads")) or 1
+    kv = _cfg_int(cfg, ("num_key_value_heads",)) or heads
+    attn = 2 * hidden * hidden + 2 * hidden * hidden * (kv / heads)
+    mlp = (3 if str(cfg.get("model_type", "")).lower() in GATED_MLP else 2) * hidden * inter
+    return attn + mlp
+
+
+def estimate_parameters(layers: int, hidden: int, cfg: dict) -> int:
+    vocab = _cfg_int(cfg, ("vocab_size",)) or 0
+    emb = vocab * hidden * (2 if cfg.get("tie_word_embeddings") is False else 1)
+    return int(layers * _layer_params(hidden, cfg) + emb)
+
+
 def _shares(num_layers: int, hidden: int, cfg: dict) -> list[float]:
     """Estimated parameter mass per model layer (+ embeddings in layer 0, head in the last layer), normalised."""
-    inter = _cfg_int(cfg, ("intermediate_size", "ffn_dim", "n_inner")) or 4 * hidden
-    per_layer = 4 * hidden * hidden + 2 * hidden * inter
+    per_layer = _layer_params(hidden, cfg)
     vocab = _cfg_int(cfg, ("vocab_size",)) or 0
     emb = vocab * hidden
     mass = [float(per_layer)] * num_layers
@@ -237,6 +256,7 @@ def analyze(repo_id: str, fetched: dict, source: str = "live") -> dict:
         "vocab_size": _cfg_int(cfg, ("vocab_size",)),
         "torch_dtype": cfg.get("torch_dtype"),
         "total_parameters": (info.get("safetensors") or {}).get("total") if isinstance(info.get("safetensors"), dict) else None,
+        "estimated_parameters": estimate_parameters(layers, hidden, cfg) if layers and hidden else None,
     }
 
     # ---- repo-level structural risk
@@ -319,40 +339,81 @@ def banner_for(verdict: str, repo_id: str, safetensors: list, pickles: list, fin
 
 # --------------------------------------------------------------------------- offline snapshots
 
-def _snap(files: list[tuple[str, int]], cfg: dict) -> dict:
-    return {"info": {"siblings": [{"rfilename": n, "size": s} for n, s in files], "gated": False}, "config": cfg, "st_index": None, "bin_index": None}
+def _snap(files: list[tuple[str, int]], cfg: dict, **info: object) -> dict:
+    return {"info": {"siblings": [{"rfilename": n, "size": z} for n, z in files], "gated": False, **info}, "config": cfg, "st_index": None, "bin_index": None}
 
 
 MB = 1024 * 1024
+GB = 1024 * MB
+SNAPSHOT_NOTE = "Cached facts captured for offline demos (file names, config values, approximate sizes). They may be stale; counters such as downloads are omitted on purpose."
+
 SNAPSHOTS: dict[str, dict] = {
     "bert-base-uncased": _snap(
-        [("config.json", 570), ("model.safetensors", 440 * MB), ("pytorch_model.bin", 440 * MB), ("tf_model.h5", 536 * MB), ("flax_model.msgpack", 438 * MB), ("rust_model.ot", 534 * MB), ("tokenizer.json", 466_000), ("vocab.txt", 232_000)],
-        {"model_type": "bert", "architectures": ["BertForMaskedLM"], "num_hidden_layers": 12, "hidden_size": 768, "num_attention_heads": 12, "intermediate_size": 3072, "vocab_size": 30522},
+        [(".gitattributes", 491), ("LICENSE", 11_358), ("README.md", 9_098), ("config.json", 570), ("coreml/fill-mask/float32_model.mlpackage/Manifest.json", 617),
+         ("flax_model.msgpack", 438 * MB), ("model.onnx", 532 * MB), ("model.safetensors", 440 * MB), ("pytorch_model.bin", 440 * MB), ("rust_model.ot", 534 * MB),
+         ("tf_model.h5", 536 * MB), ("tokenizer.json", 466_062), ("tokenizer_config.json", 48), ("vocab.txt", 231_508)],
+        {"model_type": "bert", "architectures": ["BertForMaskedLM"], "num_hidden_layers": 12, "hidden_size": 768, "num_attention_heads": 12, "intermediate_size": 3072,
+         "vocab_size": 30522, "max_position_embeddings": 512, "hidden_act": "gelu", "layer_norm_eps": 1e-12},
+        library_name="transformers", pipeline_tag="fill-mask", tags=["transformers", "pytorch", "tf", "jax", "rust", "coreml", "onnx", "safetensors", "bert", "fill-mask", "en", "license:apache-2.0"],
     ),
     "gpt2": _snap(
-        [("config.json", 665), ("model.safetensors", 548 * MB), ("pytorch_model.bin", 548 * MB), ("tf_model.h5", 497 * MB), ("flax_model.msgpack", 497 * MB), ("rust_model.ot", 702 * MB), ("tokenizer.json", 1_355_256), ("vocab.json", 1_042_301)],
-        {"model_type": "gpt2", "architectures": ["GPT2LMHeadModel"], "n_layer": 12, "n_embd": 768, "n_head": 12, "vocab_size": 50257},
+        [(".gitattributes", 445), ("64-8bits.tflite", 143 * MB), ("README.md", 7_330), ("config.json", 665), ("flax_model.msgpack", 497 * MB), ("generation_config.json", 124),
+         ("merges.txt", 456_318), ("model.safetensors", 548 * MB), ("pytorch_model.bin", 548 * MB), ("rust_model.ot", 702 * MB), ("tf_model.h5", 497 * MB),
+         ("tokenizer.json", 1_355_256), ("tokenizer_config.json", 26), ("vocab.json", 1_042_301)],
+        {"model_type": "gpt2", "architectures": ["GPT2LMHeadModel"], "n_layer": 12, "n_embd": 768, "n_head": 12, "n_positions": 1024, "n_ctx": 1024, "vocab_size": 50257, "activation_function": "gelu_new"},
+        library_name="transformers", pipeline_tag="text-generation", tags=["transformers", "pytorch", "tf", "jax", "tflite", "rust", "onnx", "safetensors", "gpt2", "text-generation", "en", "license:mit"],
+    ),
+    "meta-llama/Llama-3.2-1B": _snap(
+        [(".gitattributes", 1_519), ("LICENSE.txt", 7_712), ("README.md", 40_000), ("USE_POLICY.md", 6_020), ("config.json", 877), ("generation_config.json", 189),
+         ("model.safetensors", 2_471_645_608), ("original/consolidated.00.pth", 2_471_645_608), ("original/params.json", 220), ("original/tokenizer.model", 2_183_982),
+         ("special_tokens_map.json", 296), ("tokenizer.json", 9_085_657), ("tokenizer_config.json", 54_528)],
+        {"model_type": "llama", "architectures": ["LlamaForCausalLM"], "num_hidden_layers": 16, "hidden_size": 2048, "num_attention_heads": 32, "num_key_value_heads": 8,
+         "intermediate_size": 8192, "vocab_size": 128256, "max_position_embeddings": 131072, "tie_word_embeddings": True, "torch_dtype": "bfloat16", "rope_theta": 500000.0},
+        gated="manual", library_name="transformers", pipeline_tag="text-generation",
+        tags=["transformers", "safetensors", "llama", "facebook", "meta", "pytorch", "llama-3", "text-generation", "en", "license:llama3.2", "region:us"],
     ),
     "mistralai/Mistral-7B-v0.1": _snap(
-        [("config.json", 571), ("model-00001-of-00002.safetensors", 9_943_028_044), ("model-00002-of-00002.safetensors", 4_540_516_344), ("pytorch_model-00001-of-00002.bin", 9_942_981_696), ("pytorch_model-00002-of-00002.bin", 5_064_823_659), ("tokenizer.model", 493_443)],
-        {"model_type": "mistral", "architectures": ["MistralForCausalLM"], "num_hidden_layers": 32, "hidden_size": 4096, "num_attention_heads": 32, "intermediate_size": 14336, "vocab_size": 32000, "tie_word_embeddings": False},
+        [("config.json", 571), ("model-00001-of-00002.safetensors", 9_943_028_044), ("model-00002-of-00002.safetensors", 4_540_516_344),
+         ("pytorch_model-00001-of-00002.bin", 9_942_981_696), ("pytorch_model-00002-of-00002.bin", 5_064_823_659), ("tokenizer.model", 493_443)],
+        {"model_type": "mistral", "architectures": ["MistralForCausalLM"], "num_hidden_layers": 32, "hidden_size": 4096, "num_attention_heads": 32, "num_key_value_heads": 8,
+         "intermediate_size": 14336, "vocab_size": 32000, "tie_word_embeddings": False},
+        library_name="transformers", pipeline_tag="text-generation",
     ),
 }
+_SNAP_LOWER = {k.lower(): k for k in SNAPSHOTS}
+
+
+def snapshot_for(repo_id: str) -> dict | None:
+    key = _SNAP_LOWER.get(repo_id.lower())
+    return SNAPSHOTS[key] if key else None
+
+
+def _offline_forced() -> bool:
+    return os.getenv("NEUROLOCK_HF_OFFLINE", "").lower() in ("1", "true", "yes")
 
 
 async def scan_repo(repo_id: str) -> dict:
-    """Live scan with graceful offline fallback. Raises HubNotFound or HubUnavailable (no snapshot)."""
+    """Live scan with graceful offline fallback. Raises HubNotFound or HubUnavailable (no snapshot).
+
+    Set NEUROLOCK_HF_OFFLINE=1 to skip the network entirely (venue Wi-Fi unreliable): known demo repos answer instantly.
+    """
+    snap = snapshot_for(repo_id)
+    if _offline_forced():
+        if snap is None:
+            raise HubUnavailable(f"NEUROLOCK_HF_OFFLINE is set and `{repo_id}` has no cached snapshot. Cached: {', '.join(SNAPSHOTS)}")
+        report = analyze(next(k for k in SNAPSHOTS if k.lower() == repo_id.lower()), snap, "offline_snapshot")
+        report["note"] = "Offline mode (NEUROLOCK_HF_OFFLINE). " + SNAPSHOT_NOTE
+        return report
     try:
         fetched = await fetch_repo(repo_id)
         if not (fetched["info"].get("siblings") or fetched["config"]):
             raise HubUnavailable("Hub returned no usable metadata (rate-limited or restricted)")
         return analyze(repo_id, fetched, "live")
     except HubUnavailable as exc:
-        snap = SNAPSHOTS.get(repo_id) or SNAPSHOTS.get(repo_id.lower())
         if snap is None:
             raise HubUnavailable(f"{exc}. Offline snapshots exist for: {', '.join(SNAPSHOTS)}") from exc
-        report = analyze(repo_id, snap, "offline_snapshot")
-        report["note"] = f"Hub unavailable ({exc}). Showing cached facts that may be stale."
+        report = analyze(next(k for k in SNAPSHOTS if k.lower() == repo_id.lower()), snap, "offline_snapshot")
+        report["note"] = f"Hub unavailable ({exc}). {SNAPSHOT_NOTE}"
         return report
 
 

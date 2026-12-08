@@ -73,3 +73,11 @@
 - [x] 44. Frontend: handoff strip + Station 01 button, cyan immune pulse, final beat of the Auto Judge Demo, palette command, offline illustration
 - [x] 45. Orchestration verified with stand-ins (phases, 1.5 s gap, registry counters, negative controls, lookup timing); smoke test extended
 - [ ] 46. Run `python backend/smoke_test.py`, then `npm run typecheck && npm run build` and check the dev badge (needs packages).
+
+---
+
+# v3.4 tasks
+- [x] 47. `/judge` mobile console (presets, custom prompt, receipt, verify, certificate)
+- [x] 48. QR encoder + `[ 📱 JUDGE QR ]` modal with editable LAN address; `R` stage reset
+- [x] 49. Offline HF fixtures (incl. meta-llama/Llama-3.2-1B), offline switch, LAN CORS, smoke-test coverage
+- [ ] 50. On site: scan the QR with a real phone, run `python backend/smoke_test.py`, `npm run typecheck && npm run build`, confirm the dev badge shows 0 Issues.

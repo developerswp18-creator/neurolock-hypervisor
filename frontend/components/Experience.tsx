@@ -13,6 +13,7 @@ import { Act2Overlay } from "./Act2Overlay";
 import { Chamber } from "./Chamber";
 import { FilmGrain } from "./FilmGrain";
 import { CommandPalette } from "./CommandPalette";
+import { JudgeQrModal } from "./JudgeQr";
 import { DemoCaptions, InoculationOverlay, InterceptToast, OmegaOverlay, PrismHud, VerdictBanner } from "./Overlays";
 import { TopBar } from "./TopBar";
 
@@ -100,6 +101,7 @@ export default function Experience() {
       <InoculationOverlay />
       <InterceptToast />
       <CommandPalette />
+      <JudgeQrModal />
       {/* scroll length: Act I 0-30%, Act II 30-60%, Act III 60-100% */}
       <div ref={spacer} style={{ height: "1000vh" }} aria-hidden />
     </main>

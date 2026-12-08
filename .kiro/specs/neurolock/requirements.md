@@ -149,3 +149,20 @@ NeuroLock is an autonomous neural immune system and zero-trust AI hypervisor. It
 
 ## R28 Handoff indicator
 1. Station 01 shows `AGENT-A [QUARANTINED] ──▶ SCAR MASK ──▶ AGENT-B [INOCULATED · 0.0ms BLOCK]` (value rounded from the measured lookup, exact microseconds on hover) and a `[ TEST CROSS-AGENT IMMUNITY ]` button; the Auto Judge Demo ends with this beat.
+
+---
+
+# v3.4 additions (judge console and stage hardening)
+
+## R29 Judge red-team console
+1. `/judge` is a mobile-first page with a judge name and seat, three one-tap attack presets, and a custom prompt (`maxLength` 280, control characters stripped).
+2. `[ INJECT PAYLOAD ]` calls `POST /api/intercept`, which drives the big screen over SSE, and shows a hash-chained SHA-256 containment receipt with a client-side chain verifier and a download of the HMAC-sealed certificate.
+3. The page targets the API on the same machine that served it (never the phone's own localhost) and shows live connection status.
+
+## R30 QR trigger and stage reset
+1. `[ 📱 JUDGE QR ]` (top bar, Station 01, palette) shows a QR code for `<origin>/judge` with an editable, remembered LAN address and a clear warning for loopback addresses.
+2. `R` (outside inputs, without modifiers) resets scars, alerts, results and demo state; the audit chain and backend immune registry are kept.
+
+## R31 Offline Wi-Fi safety cache
+1. `/api/scan-hf` has rich cached fixtures for `bert-base-uncased`, `gpt2`, `meta-llama/Llama-3.2-1B` and Mistral-7B, labelled as offline snapshots; `NEUROLOCK_HF_OFFLINE=1` skips the network.
+2. CORS accepts private-LAN origins by default (`CORS_ALLOW_LAN=false` disables it) so phones can call the API.

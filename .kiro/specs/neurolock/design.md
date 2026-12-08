@@ -119,3 +119,13 @@ New stages: `artifact_scan, scan_sweep, artifact_finding, artifact_verdict, fire
 - `telemetry.run_cross_agent_inoculation` is the orchestration: real `compute_activation_entropy` and `quarantine_and_steer_layer` calls for Agent-A, then a pure lookup for Agent-B. Packets: `inoculation` (phases agent_a_ingest, registered, agent_b_attempt, agent_b_blocked, control_pass), `immune_pulse`.
 - Frontend: store `inoculation` state, `pulseAt/pulseLayer`; Monolith draws a cyan ring from the layer and flares the scar (`uPulse`); `InoculationHandoff` renders the strip; the demo overlay reuses it.
 - `/api/health.active_runs` now counts background jobs too, so the smoke test can wait for them.
+
+---
+
+# v3.4 design additions
+- `app/judge/` is an isolated route (own layout with `noindex` metadata); it imports only `lib/explain` and `lib/merkle`, so no 3D or scroll code loads on phones.
+- `lib/qr.ts`: dependency-free QR encoder (byte mode, ECC M, versions 1-10). Verified against published format/version/Reed-Solomon vectors and an independent decoder (28 checks plus 150 random strings).
+- `lib/judgeUrl.ts` builds the `/judge` link from a typed address (drops credentials and paths, rejects invalid hostnames).
+- `lib/stage.ts` `resetStage()` is the single reset used by the `R` key and the palette.
+- CORS: `ORIGIN_REGEX` always allows loopback and, unless `CORS_ALLOW_LAN=false`, RFC 1918 ranges and `*.local`; public origins stay refused (covered by the smoke test).
+- `hf_scanner`: snapshot registry with case-insensitive lookup, shared `_layer_params` (grouped-KV attention, gated MLP) used for both prism shares and the parameter estimate (gpt2 ≈ 124M, Llama-3.2-1B ≈ 1.24B, Mistral-7B ≈ 7.24B), `NEUROLOCK_HF_OFFLINE`, 3 s connect timeout.

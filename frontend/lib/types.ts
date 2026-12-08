@@ -160,6 +160,7 @@ export interface HfReport {
     vocab_size?: number | null;
     torch_dtype?: string | null;
     total_parameters?: number | null;
+    estimated_parameters?: number | null;
   };
   files: {
     count: number;

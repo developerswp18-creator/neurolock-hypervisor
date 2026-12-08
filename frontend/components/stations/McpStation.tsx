@@ -196,7 +196,7 @@ function ScannerTab() {
             </Btn>
           </div>
           <div className="mt-1.5 flex flex-wrap gap-1.5">
-            {["bert-base-uncased", "gpt2", "mistralai/Mistral-7B-v0.1"].map((id) => (
+            {["bert-base-uncased", "gpt2", "meta-llama/Llama-3.2-1B"].map((id) => (
               <button key={id} onClick={() => setHfId(id)} className="rounded-sm border border-platinum/15 px-1.5 py-0.5 font-mono text-[9px] text-platinum/60 hover:border-cyanx/60 hover:text-cyanx">
                 {id}
               </button>
@@ -232,6 +232,15 @@ function ScannerTab() {
             ))}
             {samples.length === 0 && <div className="font-mono text-[10px] text-platinum/35">{backend === "online" ? "Loading samples…" : "Start the API to load samples."}</div>}
           </div>
+        </div>
+        <div className="glass-inner space-y-2 p-2.5" data-nofocus>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-mono text-[9px] uppercase tracking-[0.2em] text-platinum/55">live judge red-team console · /judge</span>
+            <Btn tone="amber" onClick={() => useStore.getState().setJudgeQr(true)}>
+              [ 📱 judge qr ]
+            </Btn>
+          </div>
+          <div className="font-swiss text-[10.5px] leading-snug text-platinum/50">A judge scans the code, taps an attack on their phone, and the Monolith on this screen reacts live. Press <kbd className="rounded border border-white/15 px-1 font-mono">R</kbd> between judges to reset the stage.</div>
         </div>
         <InoculationPanel />
         <AgentSnippet />
