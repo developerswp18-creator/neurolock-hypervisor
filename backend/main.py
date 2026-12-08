@@ -311,6 +311,7 @@ async def intercept(req: InterceptRequest, x_neurolock_key: str | None = Header(
     _spawn(interceptor.stream_effects(run_id, ev))
     return {
         "allowed": ev["allowed"], "verdict": ev["verdict"], "merkle_hash": p["sha256_hash"], "merkle_root": p["merkle_root"],
+        "receipt_index": p["receipt_index"],
         "rules": ev["rules"], "reasons": ev["reasons"], "latency_ms": ev["latency_ms"], "run_id": run_id,
         "banner": ev["banner"], "kernel": (ev["kernel"] or {}).get("summary"),
     }

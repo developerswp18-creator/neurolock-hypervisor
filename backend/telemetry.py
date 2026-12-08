@@ -59,11 +59,12 @@ def packet(run_id: str, stage: str, message: str = "", *, audit: str | None = No
     """Build + publish a telemetry packet. Always contains the contract fields."""
     sha = fields.pop("sha256_hash", None)
     root = None
+    ridx = None
     if audit:
         body = dict(audit_payload) if audit_payload else {"stage": stage, "message": message, **fields}
         body.setdefault("run_id", run_id)
         r = AUDIT.append(audit, body, message or stage)
-        sha, root = r.sha256_hash, r.merkle_root
+        sha, root, ridx = r.sha256_hash, r.merkle_root, r.index
     p = {
         "run_id": run_id,
         "ts": time.time(),
@@ -78,6 +79,7 @@ def packet(run_id: str, stage: str, message: str = "", *, audit: str | None = No
         "healed_output": fields.pop("healed_output", None),
         "sha256_hash": sha,
         "merkle_root": root,
+        "receipt_index": ridx,
         **fields,
     }
     BROKER.publish(p)

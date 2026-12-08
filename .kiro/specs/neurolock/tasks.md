@@ -45,3 +45,13 @@
 - [x] 30. Polish: no `transpilePackages`, `suppressHydrationWarning`
 - [x] 7. Smoke tests: `backend/smoke_test.py` written (every endpoint + swarm via TestClient). Equivalent function-level checks were run here with stand-ins (17/17 pass). NOT run end to end: no package registry in the authoring sandbox, so run `python smoke_test.py` after `pip install -r requirements.txt`.
 - [ ] 25. Run `pip install -r requirements.txt && uvicorn main:app` and `npm install && npm run typecheck && npm run build`; confirm the Next.js dev badge shows 0 Issues.
+
+---
+
+# v3.1 tasks
+- [x] 31. Glass + tabular-nums refinement
+- [x] 32. Prism raycast hover + cursor HUD pill
+- [x] 33. Command palette, 1-4 hotkeys, Space demo pause/resume
+- [x] 34. Forensic diff viewer (Stations 03 and 04)
+- [x] 35. `backend/demo_cli.py` + one-line command in Station 01; laser sweep before fracture on interceptions; intercept toast
+- [ ] 36. Verify on a machine with packages: `npm run typecheck && npm run build`, dev badge 0 Issues, 60 fps hover (Chrome Performance panel), `python backend/demo_cli.py` beside the browser.

@@ -101,3 +101,22 @@ NeuroLock is an autonomous neural immune system and zero-trust AI hypervisor. It
 
 ## R17 Zero-issue polish
 1. No `transpilePackages: ["three"]` (avoids duplicate Three.js instances); `suppressHydrationWarning` on `<html>`/`<body>` for browser-extension attribute injection.
+
+---
+
+# v3.1 additions (developer UX)
+
+## R18 Glass and typography
+1. Frosted panels have a specular top edge (`border-top` white/15 plus a hairline highlight), layered blur and an inner sheen; all monospace metrics use tabular, slashed-zero numerals.
+
+## R19 Prism hover
+1. Raycasting over the 32 prisms highlights the hovered ring and shows `LAYER #XX · H(X) · STATUS` in a pill that follows the cursor. Hover is disabled while a station is fullscreen.
+
+## R20 Keyboard layer
+1. `Ctrl/Cmd+K` command palette (fuzzy filter, arrows, Enter, Esc); `1-4` zoom to stations; `Space` start/pause/resume the Auto Judge Demo; hotkeys are inert while typing.
+
+## R21 Forensic diff
+1. Stations 03 and 04 expanded views have a side-by-side diff: unguarded execution (left) vs NeuroLock healed output with blocked-syscall proof and steering parameters (right), aligned per section and scrolling together.
+
+## R22 Terminal-to-browser demo
+1. `backend/demo_cli.py` (stdlib only) sends real requests to `/api/intercept`; each blocked step streams laser scan, layer #24 fracture, eBPF block and healing to the browser; the CLI prints each Merkle receipt and verifies the chain.

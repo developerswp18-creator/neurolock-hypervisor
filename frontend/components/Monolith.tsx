@@ -111,6 +111,8 @@ export function Monolith() {
   const scanPlane = useRef<THREE.Mesh>(null);
   const shield = useRef<THREE.Group>(null);
   const group = useRef<THREE.Group>(null);
+  const hoverRing = useRef<THREE.LineSegments>(null);
+  const clearTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const labelVisible = useStore((s) => s.progress > 0.45);
 
   const { geometry, material, stateAttr } = useMemo(() => {
@@ -155,6 +157,9 @@ export function Monolith() {
       frac: new Float32Array(NUM_LAYERS),
       heal: new Float32Array(NUM_LAYERS),
       heat: new Float32Array(NUM_LAYERS),
+      hv: new Float32Array(NUM_LAYERS),
+      ringI: 24,
+      ringA: 0,
       scanPos: 12,
       scanI: 0,
       pS: 0,
@@ -224,7 +229,8 @@ export function Monolith() {
       // scan glow
       const sd = i - sim.scanPos;
       const scan = sim.scanI * Math.exp(-(sd * sd) / 1.2) * 0.7;
-      const flash = i === st.healLayer ? healFlash * 0.9 : 0;
+      sim.hv[i] = lerp(sim.hv[i], i === st.hoverLayer ? 1 : 0, damp(16, dt));
+      const flash = Math.max(i === st.healLayer ? healFlash * 0.9 : 0, sim.hv[i] * 0.55);
 
       // transform
       const y = layerY(i) * assemble;
@@ -245,6 +251,19 @@ export function Monolith() {
     }
     mesh_.instanceMatrix.needsUpdate = true;
     stateAttr.needsUpdate = true;
+
+    // hover ring: an outline that glides to the prism under the cursor
+    const ring = hoverRing.current;
+    if (ring) {
+      const hi = st.hoverLayer;
+      if (hi !== null) sim.ringI = hi;
+      const vis = hi !== null ? 1 : 0;
+      sim.ringA = lerp(sim.ringA, vis, damp(14, dt));
+      ring.visible = sim.ringA > 0.02;
+      ring.position.y = lerp(ring.position.y, layerY(sim.ringI) * assemble, damp(22, dt));
+      ring.scale.set(widthOf(sim.ringI) * 1.05, SPACING * 0.55, depthOf(sim.ringI) * 1.05);
+      (ring.material as THREE.LineBasicMaterial).opacity = sim.ringA * 0.95;
+    }
 
     if (group.current) {
       const chamber = phases.chamber(p);
@@ -312,9 +331,59 @@ export function Monolith() {
   }, []);
   useEffect(() => () => boxEdges.dispose(), [boxEdges]);
 
+  // unit-box outline used as the hover ring (scaled per prism every frame)
+  const ringGeo = useMemo(() => {
+    const b = new THREE.BoxGeometry(1, 1, 1);
+    const e = new THREE.EdgesGeometry(b);
+    b.dispose();
+    return e;
+  }, []);
+  useEffect(() => () => ringGeo.dispose(), [ringGeo]);
+
+  // InstancedMesh caches a bounding sphere computed from the first (collapsed) matrices: pin a correct one so raycasts hit.
+  useEffect(() => {
+    if (mesh.current) mesh.current.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), 7);
+  }, []);
+  useEffect(
+    () => () => {
+      if (clearTimer.current) clearTimeout(clearTimer.current);
+      document.body.style.cursor = "";
+      useStore.getState().setHoverLayer(null);
+    },
+    [],
+  );
+
+  const hoverable = () => {
+    const s = useStore.getState();
+    return s.focus === null && s.progress > 0.4;
+  };
+  const onMove = (e: { instanceId?: number; stopPropagation: () => void }) => {
+    if (!hoverable() || e.instanceId === undefined) return;
+    e.stopPropagation();
+    if (clearTimer.current) {
+      clearTimeout(clearTimer.current);
+      clearTimer.current = null;
+    }
+    document.body.style.cursor = "crosshair";
+    useStore.getState().setHoverLayer(e.instanceId);
+  };
+  const onOut = () => {
+    // the gaps between prisms would flicker the HUD: clear after a short grace period
+    if (clearTimer.current) clearTimeout(clearTimer.current);
+    clearTimer.current = setTimeout(() => {
+      document.body.style.cursor = "";
+      useStore.getState().setHoverLayer(null);
+    }, 140);
+  };
+
   return (
     <group ref={group}>
-      <instancedMesh ref={mesh} args={[geometry, material, NUM_LAYERS]} frustumCulled={false} />
+      <instancedMesh ref={mesh} args={[geometry, material, NUM_LAYERS]} frustumCulled={false} onPointerMove={onMove} onPointerOut={onOut} />
+
+      {/* hover ring */}
+      <lineSegments ref={hoverRing} geometry={ringGeo} visible={false}>
+        <lineBasicMaterial color="#FDE68A" transparent opacity={0} depthWrite={false} blending={THREE.AdditiveBlending} />
+      </lineSegments>
 
       {/* shockwave rings */}
       {[ring1, ring2].map((r, k) => (
