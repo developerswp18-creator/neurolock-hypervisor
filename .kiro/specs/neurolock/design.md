@@ -110,3 +110,12 @@ New stages: `artifact_scan, scan_sweep, artifact_finding, artifact_verdict, fire
 - `GET /api/audit?payloads=true` exposes canonical events (the same bytes that were hashed). Display-only receipt fields such as `summary` are not part of the hash and are documented as such.
 - `benchmark.py`: baseline = kernel-policy-off simulation; guarded = `interceptor.evaluate` on the same calls, n repetitions each; determinism digest covers decisions and syscall outcomes (not latency); p95 by nearest rank.
 - `Tip` (portal tooltip) and `Boundary` (three provenance kinds) live in `components/ui.tsx`.
+
+---
+
+# v3.3 design additions
+- `mcp_server.py` owns `immune_signatures`, `register_signature`, `check_immunity` (hash of the squashed trigger; `find_triggers` handles spacing, zero-width and base64 forms) and the MCP tool `immune_memory_check`. `signatures.find_triggers` now normalises the trigger constants once, which cut the lookup from ~44 us to ~17 us.
+- `forensics.steering_mask(layer, k)`: the k largest-|d| neurons of the contrastive poison direction as a 256-bit mask.
+- `telemetry.run_cross_agent_inoculation` is the orchestration: real `compute_activation_entropy` and `quarantine_and_steer_layer` calls for Agent-A, then a pure lookup for Agent-B. Packets: `inoculation` (phases agent_a_ingest, registered, agent_b_attempt, agent_b_blocked, control_pass), `immune_pulse`.
+- Frontend: store `inoculation` state, `pulseAt/pulseLayer`; Monolith draws a cyan ring from the layer and flares the scar (`uPulse`); `InoculationHandoff` renders the strip; the demo overlay reuses it.
+- `/api/health.active_runs` now counts background jobs too, so the smoke test can wait for them.

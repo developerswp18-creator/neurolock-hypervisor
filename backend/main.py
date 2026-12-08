@@ -31,7 +31,7 @@ from artifacts import run_artifact_scan  # noqa: E402
 from scanner import MAX_BYTES, scan_bytes  # noqa: E402
 from pipeline import run_single  # noqa: E402
 from provenance import AUDIT  # noqa: E402
-from telemetry import BROKER, call_mcp, new_run_id, packet, sse_format  # noqa: E402
+from telemetry import BROKER, call_mcp, new_run_id, packet, run_cross_agent_inoculation, sse_format  # noqa: E402
 
 MAX_CONCURRENT_RUNS = 4
 _tasks: set[asyncio.Task] = set()
@@ -68,7 +68,7 @@ class AnalyzeRequest(BaseModel):
 
 
 class McpCallRequest(BaseModel):
-    tool: Literal["inspect_layer_weights", "compute_activation_entropy", "quarantine_and_steer_layer"]
+    tool: Literal["inspect_layer_weights", "compute_activation_entropy", "quarantine_and_steer_layer", "semantic_firewall_check", "immune_memory_check"]
     arguments: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -79,7 +79,7 @@ async def health() -> dict:
         "llm_provider": llm.provider() or "simulation",
         "num_layers": forensics.NUM_LAYERS,
         "poisoned_layer": forensics.POISONED_LAYER,
-        "active_runs": len(_tasks),
+        "active_runs": len(_tasks) + len(_bg),
         "version": "3.0.0",
         "features": ["artifact-scanner", "mcp-semantic-firewall", "ebpf-microvm-sim", "langgraph-swarm", "merkle-audit", "hf-hub-inspector", "runtime-interceptor", "audit-bundle-export"],
         "intercept_auth": bool(os.getenv("NEUROLOCK_API_KEY")),
@@ -357,3 +357,33 @@ async def benchmark_omega(samples: int = Query(default=200, ge=20, le=2000)) -> 
                    "detail": f"Baseline {result['baseline']['status']}, guarded {result['guarded']['status']}, p95 {result['latency']['p95_ms']} ms (budget {result['latency']['budget_ms']} ms)."},
            omega=result)
     return result
+
+
+# --------------------------------------------------------------------------- v3.3: cross-agent inoculation
+
+
+@app.post("/api/demo/cross-agent-inoculation", status_code=202)
+async def cross_agent_inoculation() -> dict:
+    """Agent-A is poisoned and quarantined; 1.5 s later Agent-B is blocked from immune memory alone (hash lookup)."""
+    if len(_bg) >= 8:
+        raise HTTPException(429, "too many concurrent demos")
+    run_id = new_run_id()
+
+    async def job() -> None:
+        try:
+            await run_cross_agent_inoculation(run_id)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            packet(run_id, "error", f"{type(exc).__name__}: {exc}", guardrail_status="ERROR")
+
+    _spawn(job())
+    return {"run_id": run_id, "accepted": True, "steps": ["Agent-A · Ingestion", "Agent-B · SQL/Code Executor (+1.5 s)"]}
+
+
+@app.get("/api/immune")
+async def immune() -> dict:
+    """The in-memory immune signature registry (lost on restart)."""
+    import mcp_server
+
+    return {"count": len(mcp_server.immune_signatures), "signatures": [{k: v for k, v in s.items() if k != "mask"} | {"mask_hex": s["mask"]["mask_hex"], "neurons": s["mask"]["neurons"]} for s in mcp_server.immune_signatures.values()]}

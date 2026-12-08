@@ -13,7 +13,7 @@ import { Act2Overlay } from "./Act2Overlay";
 import { Chamber } from "./Chamber";
 import { FilmGrain } from "./FilmGrain";
 import { CommandPalette } from "./CommandPalette";
-import { DemoCaptions, InterceptToast, OmegaOverlay, PrismHud, VerdictBanner } from "./Overlays";
+import { DemoCaptions, InoculationOverlay, InterceptToast, OmegaOverlay, PrismHud, VerdictBanner } from "./Overlays";
 import { TopBar } from "./TopBar";
 
 const Scene = dynamic(() => import("./Scene"), { ssr: false });
@@ -97,6 +97,7 @@ export default function Experience() {
       <TopBar />
       <DemoCaptions />
       <OmegaOverlay />
+      <InoculationOverlay />
       <InterceptToast />
       <CommandPalette />
       {/* scroll length: Act I 0-30%, Act II 30-60%, Act III 60-100% */}

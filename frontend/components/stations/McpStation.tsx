@@ -9,6 +9,7 @@ import type { FirewallResult, ScanReport, Target, Telemetry } from "@/lib/types"
 import { Boundary, Btn, Json, Spark, short } from "../ui";
 import { AgentSnippet } from "./AgentSnippet";
 import { HfResult } from "./HfResult";
+import { InoculationPanel } from "./InoculationHandoff";
 import { ScannerMini } from "./Minis";
 
 const TOOLS = ["inspect_layer_weights", "compute_activation_entropy", "quarantine_and_steer_layer", "semantic_firewall_check"] as const;
@@ -232,6 +233,7 @@ function ScannerTab() {
             {samples.length === 0 && <div className="font-mono text-[10px] text-platinum/35">{backend === "online" ? "Loading samples…" : "Start the API to load samples."}</div>}
           </div>
         </div>
+        <InoculationPanel />
         <AgentSnippet />
         {error && <div className="font-mono text-[10px] text-crimson">{error}</div>}
       </div>
@@ -460,6 +462,7 @@ export function McpStation({ expanded }: { expanded: boolean }) {
   const last = useStore((s) => s.lastScan);
   const fw = useStore((s) => s.firewallLog);
   const ic = useStore((s) => s.interceptLog);
+  const ino = useStore((s) => s.inoculation);
   const [tab, setTab] = useState<"scanner" | "firewall" | "rpc">("scanner");
 
   if (!expanded) {
@@ -480,6 +483,9 @@ export function McpStation({ expanded }: { expanded: boolean }) {
             <div className="font-mono text-[9.5px] leading-snug" style={{ color: lastFw.blocked ? "#EF4444" : "#94A3B8" }}>
               ▸ firewall {lastFw.blocked ? "BLOCKED" : "passed"} {lastFw.tool} in {lastFw.check_ms ?? lastFw.latency_ms} ms
             </div>
+          )}
+          {ino?.handoff.b === "INOCULATED" && ino.handoff.block_ms !== null && (
+            <div className="font-mono text-[9.5px] leading-snug text-cyanx">▸ immune memory: Agent-B blocked in {ino.handoff.block_ms.toFixed(1)}ms</div>
           )}
           {lastIc && (
             <div className="font-mono text-[9.5px] leading-snug" style={{ color: lastIc.allowed ? "#67E8F9" : "#EF4444" }}>

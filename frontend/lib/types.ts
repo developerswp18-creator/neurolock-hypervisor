@@ -4,7 +4,7 @@ export type Stage =
   | "hello" | "scan_start" | "input_scan" | "mcp_call" | "anomaly" | "fracture" | "shockwave"
   | "guardrail_lock" | "steering" | "healed" | "hijack" | "attacker" | "investigator" | "judge"
   | "complete" | "complete_check" | "error" | "artifact_scan" | "scan_sweep" | "artifact_finding"
-  | "artifact_verdict" | "firewall" | "microvm" | "syscall" | "hf_scan" | "hf_layer" | "hf_verdict" | "intercept";
+  | "artifact_verdict" | "firewall" | "microvm" | "syscall" | "hf_scan" | "hf_layer" | "hf_verdict" | "intercept" | "inoculation" | "immune_pulse";
 
 export type Target = "weights" | "mcp" | "agent";
 export type BannerLevel = "safe" | "warn" | "critical" | "neutralized";
@@ -222,7 +222,37 @@ export interface OmegaResult {
   offline?: boolean;
 }
 
+export interface Handoff {
+  a: "IDLE" | "INGESTING" | "QUARANTINED";
+  b: "WAITING" | "ATTEMPTING" | "INOCULATED" | "EXPOSED";
+  mask_hex: string | null;
+  block_ms: number | null;
+  block_us: number | null;
+}
+
+export interface InoculationState {
+  running: boolean;
+  handoff: Handoff;
+  signature: string | null;
+  neurons: number;
+  phase: string | null;
+  message: string;
+  blocked: boolean | null;
+  receiptIndex: number | null;
+  controlMs: number | null;
+  controlAllowed: boolean | null;
+  /** true when produced by the browser-side offline illustration (nothing measured by the backend) */
+  offline: boolean;
+}
+
 export interface Telemetry {
+  handoff?: Handoff;
+  signature?: { hash: string; layer: number; neurons: number[]; mask_hex: string };
+  tool?: string;
+  args_preview?: string;
+  control_ms?: number;
+  control_allowed?: boolean;
+  local_sim?: boolean;
   omega?: OmegaResult;
   receipt_index?: number | null;
   hf_report?: HfReport;

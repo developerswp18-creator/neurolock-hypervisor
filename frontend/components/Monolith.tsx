@@ -35,6 +35,7 @@ const FRAG = /* glsl */ `
   uniform float uTime;
   uniform float uOpacity;
   uniform float uXray;
+  uniform float uPulse;
   uniform float uHeat;
   uniform vec3 uPlat;
   uniform vec3 uCyan;
@@ -97,8 +98,8 @@ const FRAG = /* glsl */ `
     vec2 sp = vUv * vec2(5.0, 2.5) + vI * 5.7 + 11.0;
     float sn = (vnoise(sp * 1.9) + 0.5 * vnoise(sp * 4.3)) / 1.5;
     float scarLine = pow(1.0 - abs(sn * 2.0 - 1.0), 22.0) * sc;
-    vec3 scarCol = mix(uAmber, uCyan, 0.5 + 0.5 * sin(vUv.x * 3.0 + uTime * 0.35));
-    col += scarCol * (scarLine * 2.4 + edge * sc * 0.4) * (0.82 + 0.18 * sin(uTime * 1.1 + vI));
+    vec3 scarCol = mix(mix(uAmber, uCyan, 0.5 + 0.5 * sin(vUv.x * 3.0 + uTime * 0.35)), uCyan, uPulse);
+    col += scarCol * (scarLine * 2.4 + edge * sc * 0.4) * (0.82 + 0.18 * sin(uTime * 1.1 + vI)) * (1.0 + uPulse * 2.4);
 
     // laser scan / heal flash
     col += vec3(1.0, 0.82, 0.5) * vS.w * (0.5 + edge * 1.6 + fres);
@@ -142,6 +143,7 @@ export function Monolith() {
   const shield = useRef<THREE.Group>(null);
   const group = useRef<THREE.Group>(null);
   const hoverRing = useRef<THREE.LineSegments>(null);
+  const immuneRing = useRef<THREE.Mesh>(null);
   const clearTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const labelVisible = useStore((s) => s.progress > 0.45);
 
@@ -166,6 +168,7 @@ export function Monolith() {
         uTime: { value: 0 },
         uOpacity: { value: 1 },
         uXray: { value: 0 },
+        uPulse: { value: 0 },
         uHeat: { value: 0 },
         uPlat: { value: new THREE.Color("#E2E8F0") },
         uCyan: { value: new THREE.Color("#67E8F9") },
@@ -307,6 +310,20 @@ export function Monolith() {
       group.current.rotation.y = Math.sin(t * 0.18) * 0.1 * chamber;
     }
 
+    // immune pulse: a cyan ring expands from the scar of the layer whose memory just blocked another agent
+    const pulseT = clamp((now - st.pulseAt) / 1800);
+    const pulseOn = pulseT > 0 && pulseT < 1;
+    material.uniforms.uPulse.value = pulseOn ? (1 - pulseT) * (1 - pulseT) : 0;
+    const ir = immuneRing.current;
+    if (ir) {
+      ir.visible = pulseOn;
+      if (pulseOn) {
+        ir.position.y = layerY(st.pulseLayer) * assemble;
+        ir.scale.setScalar(lerp(0.7, 9, 1 - (1 - pulseT) * (1 - pulseT)));
+        (ir.material as THREE.MeshBasicMaterial).opacity = (1 - pulseT) * 0.9;
+      }
+    }
+
     // shockwave rings
     const T = Math.max(scrollShock > 0 && scrollShock < 1 ? scrollShock : 0, liveShockActive ? liveShockT : 0);
     const center = liveShockActive ? st.shockLayer : POISONED;
@@ -429,6 +446,12 @@ export function Monolith() {
           <meshBasicMaterial color={k === 0 ? "#F59E0B" : "#EF4444"} transparent depthWrite={false} blending={THREE.AdditiveBlending} side={THREE.DoubleSide} />
         </mesh>
       ))}
+
+      {/* cross-agent immune pulse (cyan) */}
+      <mesh ref={immuneRing} rotation-x={Math.PI / 2} visible={false}>
+        <ringGeometry args={[0.96, 1, 96]} />
+        <meshBasicMaterial color="#67E8F9" transparent depthWrite={false} blending={THREE.AdditiveBlending} side={THREE.DoubleSide} />
+      </mesh>
 
       {/* laser scan plane */}
       <mesh ref={scanPlane} visible={false}>

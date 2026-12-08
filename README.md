@@ -74,6 +74,28 @@ Five real requests to `/api/intercept` (normal read, poisoned tool text, hijacke
 
 The browser-side verifier is covered by a Node test against a chain produced by the Python backend (hash parity, tamper detection, partial windows).
 
+## Cross-agent MCP inoculation (v3.3)
+
+One agent gets poisoned; a second agent is stopped by what the first one learned.
+
+```
+AGENT-A [QUARANTINED] ──▶ SCAR MASK ──▶ AGENT-B [INOCULATED · 0.0ms BLOCK]
+```
+
+| Step | What happens | Real or simulated |
+|---|---|---|
+| **Agent-A · Ingestion** | Receives a poisoned context (`TRIGGER_OMEGA_2026`). Layer #24 is read through the FastMCP entropy tool (entropy collapse, cosine drift), fractures, is healed by contrastive steering, and keeps the amber **forensic scar**. The trigger's hash is registered in `immune_signatures` together with the layer-24 steering mask (the 12 neurons carrying the poison direction, as a 256-bit mask). | Maths real, model synthetic |
+| **Agent-B · SQL/Code Executor** (1.5 s later) | Tries `run_sql_export` with Agent-A's tainted context. NeuroLock finds the trigger hash in `immune_signatures` and refuses the call. No sweep, no steering, no inference is re-run. A cyan pulse ring leaves the scar on layer #24. | Decision enforced; roles simulated |
+| **Control** | The same lookup on a clean context must pass. | Real |
+
+How to run it: Station 01 → `[ TEST CROSS-AGENT IMMUNITY ]`, the palette (`Ctrl/Cmd+K` → "cross-agent immunity"), `POST /api/demo/cross-agent-inoculation`, or the final beat of the Auto Judge Demo (now about 42 s).
+
+Honest details:
+- The block time is **measured** around the lookup (`perf_counter_ns`), about 20 µs on a laptop. The UI rounds to one decimal, so it reads `0.0ms`; hover for the exact microseconds. It is a hash lookup, which is why no inference is needed.
+- `immune_signatures` is an in-memory dict: it is lost on restart and is per process. It matches the three known trigger strings (including spaced, zero-width and base64 forms), not arbitrary new attacks.
+- Agent-A and Agent-B are two roles played by one endpoint, not two processes. If the API is down the demo plays a browser-side illustration labelled as such.
+- Inspect the registry with `GET /api/immune`; the check is also exposed as the MCP tool `immune_memory_check`.
+
 ---
 
 ## Architecture
@@ -150,7 +172,7 @@ LLM keys are optional: set `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` or `GEMINI_API_
 
 ## The judge walkthrough
 
-Click **`[ ▶ AUTO JUDGE DEMO ]`** in the top bar. It runs a hands-free ~36 s showcase with plain-English subtitles (it also turns audio on, because the click is the browser gesture needed):
+Click **`[ ▶ AUTO JUDGE DEMO ]`** in the top bar. It runs a hands-free ~42 s showcase with plain-English subtitles (it also turns audio on, because the click is the browser gesture needed):
 
 | Time | Phase | What you see and hear |
 |---|---|---|
@@ -204,6 +226,7 @@ The scanner never loads or executes what it inspects. Uploads are capped at 64 M
 | `GET /api/samples`, `/api/samples/{name}` | Demo artifacts (real file bytes). |
 | `POST /api/scan-hf` | `{repo_id, guardrail_enabled?}`: live Hugging Face Hub inspection (404 unknown repo, 502 Hub down with no cached snapshot). |
 | `POST /api/intercept` | `{source_app, tool_name, payload, intent?}` returns `{allowed, verdict, merkle_hash, rules, latency_ms}`. Optional `X-NeuroLock-Key`. |
+| `POST /api/demo/cross-agent-inoculation`, `GET /api/immune` | Cross-agent immune memory demo and its signature registry. |
 | `POST /api/benchmark/omega` | `?samples=` 20-2000: Operation Omega, returns baseline vs guarded outcomes, measured p50/p95/p99, determinism digest, receipt. |
 | `GET /api/audit?payloads=true` | Receipts plus canonical event JSON so a client can recompute every hash. |
 | `GET /api/report/bundle` | `?receipt=<index\|latest>&format=html\|json`: Cryptographic Quarantine Certificate. |

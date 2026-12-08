@@ -123,3 +123,5 @@ export const fetchAuditFull = (limit = 500) =>
   );
 
 export const runOmegaBenchmark = (samples = 200) => fetch(`${API}/api/benchmark/omega?samples=${samples}`, { method: "POST" }).then((r) => j<OmegaResult>(r));
+
+export const runInoculationDemo = () => fetch(`${API}/api/demo/cross-agent-inoculation`, { method: "POST" }).then((r) => j<{ run_id: string; accepted: boolean }>(r));
