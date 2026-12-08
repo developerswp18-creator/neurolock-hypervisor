@@ -6,7 +6,7 @@ import { explainDrift, explainEntropy } from "@/lib/explain";
 import { NUM_LAYERS, POISONED, clamp } from "@/lib/layout";
 import { useStore } from "@/lib/store";
 import type { ScanReport, TensorStat } from "@/lib/types";
-import { Btn, Json } from "../ui";
+import { Boundary, Btn, Json, Tip } from "../ui";
 import { OscilloscopeMini } from "./Minis";
 
 /** Canvas chart: per-layer Shannon entropy (live) against baseline, plus a sample-trace waveform strip. */
@@ -278,10 +278,12 @@ export function EntropyStation({ expanded }: { expanded: boolean }) {
         <span className="text-[9px] uppercase tracking-[0.2em] text-platinum/45">cosine drift</span>
         <span className={`text-lg leading-none ${hot ? "text-crimson" : "text-cyanx"}`}>{maxDrift.toFixed(3)}</span>
       </div>
-      <div className="relative mt-1 h-1.5 w-full bg-platinum/10" title={explainDrift(maxDrift)}>
+      <Tip text={explainDrift(maxDrift)} className="mt-1 flex w-full">
+      <div className="relative h-1.5 w-full bg-platinum/10">
         <div className="absolute inset-y-0 left-0 transition-all" style={{ width: `${clamp(maxDrift / 0.5) * 100}%`, background: hot ? "#EF4444" : "#67E8F9" }} />
-        <div className="absolute inset-y-[-2px] w-px bg-amber" style={{ left: `${(0.08 / 0.5) * 100}%` }} title="alert threshold 0.08" />
+        <div className="absolute inset-y-[-2px] w-px bg-amber" style={{ left: `${(0.08 / 0.5) * 100}%` }} />
       </div>
+      </Tip>
     </div>
   );
 
@@ -322,8 +324,11 @@ export function EntropyStation({ expanded }: { expanded: boolean }) {
       </div>
       <div className="flex min-h-0 flex-col gap-3 overflow-auto overscroll-contain pr-1" data-nofocus>
         {gauge}
-        <div className="rounded-sm border border-platinum/15 bg-black/30 p-3 font-mono text-[11px]">
-          <div className="mb-2 text-[9px] uppercase tracking-[0.2em] text-platinum/45">layer inspector · #{sel}</div>
+        <div className="glass-inner p-3 font-mono text-[11px]">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[9px] uppercase tracking-[0.2em] text-platinum/45">
+            <span>layer inspector · #{sel}</span>
+            <Boundary kind="simulated" label="SIMULATED (SYNTHETIC 32-LAYER MODEL)" tip="Entropy and cosine drift are computed with NumPy, but on a seeded synthetic network with a planted sleeper at layer 24. The maths is real; the model is not a production LLM." />
+          </div>
           <div className="grid grid-cols-2 gap-y-1 text-platinum/80">
             <span className="text-platinum/45">H(X)</span>
             <span>{l?.entropy ? l.entropy.toFixed(3) : "—"} bits</span>

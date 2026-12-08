@@ -18,7 +18,7 @@ export interface StationMeta {
 export const STATIONS: StationMeta[] = [
   { id: "mcp-station", code: "01", title: "UNIVERSAL SCANNER & MCP SEMANTIC FIREWALL", zone: "Z-AXIS CORE X-RAY DIVE · INSIDE THE MONOLITH", accent: "#67E8F9" },
   { id: "entropy-station", code: "02", title: "ACTIVATION & ENTROPY MATRIX", zone: "ORBITAL SPIRAL · 65° · ALL 32 LAYERS", accent: "#F59E0B" },
-  { id: "redteam-station", code: "03", title: "AUTONOMOUS RED-TEAM ARENA", zone: "TACTICAL RETICLE LOCK-ON · LAYER #24", accent: "#EF4444" },
+  { id: "redteam-station", code: "03", title: "AUTONOMOUS RED-TEAM ARENA", zone: "TACTICAL RETICLE LOCK-ON · LAYER #24", accent: "#94A3B8" },
   { id: "guardrail-station", code: "04", title: "GUARDRAIL, eBPF KERNEL & MICROVM VAULT", zone: "REVERSE ZOOM-OUT · CONTAINMENT DOME", accent: "#E2E8F0" },
 ];
 
@@ -69,7 +69,7 @@ export function StationCard({ meta, children }: { meta: StationMeta; children: R
         setFocus(meta.id);
       }}
       className="glass group relative flex h-full w-full cursor-pointer flex-col overflow-hidden"
-      style={{ borderRadius: 14 }}
+      style={{ borderRadius: 6 }}
       whileHover={{ borderColor: meta.accent }}
     >
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.18, duration: 0.25 }} className="flex h-full min-h-0 flex-col p-3.5">

@@ -2,6 +2,7 @@
 
 import { SEVERITY_COLOR } from "@/lib/explain";
 import type { HfReport } from "@/lib/types";
+import { Boundary } from "../ui";
 
 const fmtBytes = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(2)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(0)} MB` : `${(n / 1e3).toFixed(0)} KB`);
 const fmtN = (n?: number | null) => (n === null || n === undefined ? "n/a" : n >= 1e9 ? `${(n / 1e9).toFixed(2)}B` : n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n.toLocaleString());
@@ -36,6 +37,7 @@ export function HfResult({ r }: { r: HfReport }) {
         <span className={`rounded-sm border px-1.5 py-0.5 uppercase ${r.source === "live" ? "border-cyanx/50 text-cyanx" : "border-amber/60 text-amber"}`}>
           {r.source === "live" ? "live from hub" : "offline snapshot"}
         </span>
+        <Boundary kind="measured" compact />
         <span>risk {r.risk_score}/100</span>
         {r.downloads ? <span>{fmtN(r.downloads)} downloads</span> : null}
       </div>

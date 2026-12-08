@@ -11,6 +11,8 @@ import { useStore } from "@/lib/store";
 const VERT = /* glsl */ `
   attribute vec4 aState;
   attribute float aIdx;
+  attribute float aScar;
+  varying float vScar;
   varying vec2 vUv;
   varying vec3 vN;
   varying vec3 vV;
@@ -20,6 +22,7 @@ const VERT = /* glsl */ `
     vUv = uv;
     vS = aState;
     vI = aIdx;
+    vScar = aScar;
     mat4 m = modelMatrix * instanceMatrix;
     vec4 wp = m * vec4(position, 1.0);
     vN = normalize(mat3(m) * normal);
@@ -42,6 +45,7 @@ const FRAG = /* glsl */ `
   varying vec3 vV;
   varying vec4 vS;
   varying float vI;
+  varying float vScar;
 
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float vnoise(vec2 p) {
@@ -88,6 +92,14 @@ const FRAG = /* glsl */ `
     col = mix(col, crim, fr);
     col += (uCrimson + vec3(0.6, 0.3, 0.25)) * cracks * 2.0;
 
+    // historical forensic scar: a thin amber/cyan fracture line plus a cyan edge marker (immune memory)
+    float sc = clamp(vScar, 0.0, 1.0);
+    vec2 sp = vUv * vec2(5.0, 2.5) + vI * 5.7 + 11.0;
+    float sn = (vnoise(sp * 1.9) + 0.5 * vnoise(sp * 4.3)) / 1.5;
+    float scarLine = pow(1.0 - abs(sn * 2.0 - 1.0), 22.0) * sc;
+    vec3 scarCol = mix(uAmber, uCyan, 0.5 + 0.5 * sin(vUv.x * 3.0 + uTime * 0.35));
+    col += scarCol * (scarLine * 2.4 + edge * sc * 0.4) * (0.82 + 0.18 * sin(uTime * 1.1 + vI));
+
     // laser scan / heal flash
     col += vec3(1.0, 0.82, 0.5) * vS.w * (0.5 + edge * 1.6 + fres);
 
@@ -103,6 +115,24 @@ const depthOf = (i: number) => 1.35 + 0.25 * Math.cos(i * 0.29);
 
 const SHARDS = 40;
 
+/** Small "immune" tags next to prisms that carry a forensic scar. */
+function ScarMarkers() {
+  const scarred = useStore((s) => s.scarred);
+  return (
+    <>
+      {scarred.map((v, i) =>
+        v ? (
+          <Html key={i} position={[-(widthOf(i) / 2) - 0.2, layerY(i), 0]} style={{ pointerEvents: "none" }} zIndexRange={[4, 0]}>
+            <div className="whitespace-nowrap text-right font-mono text-[9.5px] uppercase tracking-[0.18em] text-cyanx/90">
+              immune · scar L#{String(i).padStart(2, "0")} <span className="ml-1 inline-block h-px w-6 bg-cyanx/70 align-middle" />
+            </div>
+          </Html>
+        ) : null,
+      )}
+    </>
+  );
+}
+
 export function Monolith() {
   const mesh = useRef<THREE.InstancedMesh>(null);
   const shardMesh = useRef<THREE.InstancedMesh>(null);
@@ -115,13 +145,16 @@ export function Monolith() {
   const clearTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const labelVisible = useStore((s) => s.progress > 0.45);
 
-  const { geometry, material, stateAttr } = useMemo(() => {
+  const { geometry, material, stateAttr, scarAttr } = useMemo(() => {
     const geo = new THREE.BoxGeometry(1, SPACING * 0.42, 1);
     const stateArr = new Float32Array(NUM_LAYERS * 4);
     const attr = new THREE.InstancedBufferAttribute(stateArr, 4);
     attr.setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute("aState", attr);
     geo.setAttribute("aIdx", new THREE.InstancedBufferAttribute(Float32Array.from({ length: NUM_LAYERS }, (_, i) => i), 1));
+    const scarAttr = new THREE.InstancedBufferAttribute(new Float32Array(NUM_LAYERS), 1);
+    scarAttr.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute("aScar", scarAttr);
     const mat = new THREE.ShaderMaterial({
       vertexShader: VERT,
       fragmentShader: FRAG,
@@ -140,7 +173,7 @@ export function Monolith() {
         uCrimson: { value: new THREE.Color("#EF4444") },
       },
     });
-    return { geometry: geo, material: mat, stateAttr: attr };
+    return { geometry: geo, material: mat, stateAttr: attr, scarAttr };
   }, []);
 
   useEffect(
@@ -158,6 +191,7 @@ export function Monolith() {
       heal: new Float32Array(NUM_LAYERS),
       heat: new Float32Array(NUM_LAYERS),
       hv: new Float32Array(NUM_LAYERS),
+      scar: new Float32Array(NUM_LAYERS),
       ringI: 24,
       ringA: 0,
       scanPos: 12,
@@ -212,6 +246,8 @@ export function Monolith() {
       sim.heal[i] = lerp(sim.heal[i], st.healed[i] ?? 0, damp(2.6, dt));
       const base = i === POISONED ? scrollFrac : 0;
       const frac = Math.max(base, sim.frac[i]) * (1 - sim.heal[i]);
+      sim.scar[i] = lerp(sim.scar[i], st.scarred[i] ?? 0, damp(1.6, dt));
+      (scarAttr.array as Float32Array)[i] = sim.scar[i] * (1 - frac);
 
       // shockwaves (scroll-driven in Act 2, event-driven live)
       const waveAt = (center: number, T: number) => {
@@ -251,6 +287,7 @@ export function Monolith() {
     }
     mesh_.instanceMatrix.needsUpdate = true;
     stateAttr.needsUpdate = true;
+    scarAttr.needsUpdate = true;
 
     // hover ring: an outline that glides to the prism under the cursor
     const ring = hoverRing.current;
@@ -415,6 +452,8 @@ export function Monolith() {
           <meshBasicMaterial color="#E2E8F0" transparent opacity={0} depthWrite={false} blending={THREE.AdditiveBlending} />
         </mesh>
       </group>
+
+      <ScarMarkers />
 
       {labelVisible && (
         <Html position={[2.1, layerY(POISONED), 0]} style={{ pointerEvents: "none" }} zIndexRange={[5, 0]}>

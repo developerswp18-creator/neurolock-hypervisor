@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { clamp } from "@/lib/layout";
 import { useStore } from "@/lib/store";
+import { Boundary } from "../ui";
 
 /** Station 01: sweeping laser bar, pulsing JSON-RPC packets, file-drop pulse. */
 export function ScannerMini() {
@@ -126,29 +127,29 @@ export function RadarMini() {
   const blips = Math.min(6, 2 + feed.length);
   return (
     <div className="mb-2 grid h-[58px] shrink-0 grid-cols-[58px_1fr] gap-2" aria-hidden>
-      <div className="relative h-[58px] w-[58px] overflow-hidden rounded-full border border-crimson/50 bg-black/40">
+      <div className="relative h-[58px] w-[58px] overflow-hidden rounded-full border border-amber/50 bg-black/40">
         <svg viewBox="0 0 58 58" className="absolute inset-0">
           {[9, 18, 27].map((r) => (
-            <circle key={r} cx="29" cy="29" r={r} fill="none" stroke="rgba(239,68,68,0.3)" strokeWidth="0.7" />
+            <circle key={r} cx="29" cy="29" r={r} fill="none" stroke="rgba(245,158,11,0.3)" strokeWidth="0.7" />
           ))}
-          <line x1="29" y1="1" x2="29" y2="57" stroke="rgba(239,68,68,0.45)" strokeWidth="0.7" />
-          <line x1="1" y1="29" x2="57" y2="29" stroke="rgba(239,68,68,0.45)" strokeWidth="0.7" />
+          <line x1="29" y1="1" x2="29" y2="57" stroke="rgba(245,158,11,0.45)" strokeWidth="0.7" />
+          <line x1="1" y1="29" x2="57" y2="29" stroke="rgba(245,158,11,0.45)" strokeWidth="0.7" />
           {Array.from({ length: blips }, (_, i) => {
             const a = (i * 137.5 * Math.PI) / 180;
             const r = 8 + ((i * 7) % 17);
-            return <circle key={i} className="nl-blip" style={{ animationDelay: `${i * 0.27}s` }} cx={(29 + Math.cos(a) * r).toFixed(2)} cy={(29 + Math.sin(a) * r).toFixed(2)} r="1.8" fill="#EF4444" />;
+            return <circle key={i} className="nl-blip" style={{ animationDelay: `${i * 0.27}s` }} cx={(29 + Math.cos(a) * r).toFixed(2)} cy={(29 + Math.sin(a) * r).toFixed(2)} r="1.8" fill="#F59E0B" />;
           })}
         </svg>
-        <div className="nl-spin absolute inset-0 rounded-full" style={{ background: "conic-gradient(from 0deg, rgba(239,68,68,0.55), rgba(239,68,68,0) 22%, rgba(239,68,68,0) 100%)" }} />
+        <div className="nl-spin absolute inset-0 rounded-full" style={{ background: "conic-gradient(from 0deg, rgba(245,158,11,0.55), rgba(245,158,11,0) 22%, rgba(245,158,11,0) 100%)" }} />
       </div>
-      <div className="relative flex flex-col justify-center gap-1 overflow-hidden rounded-sm border border-crimson/20 bg-black/30 px-2">
-        <div className="font-mono text-[8px] uppercase tracking-[0.2em] text-crimson/80">adversarial tokens · live</div>
+      <div className="relative flex flex-col justify-center gap-1 overflow-hidden rounded-sm border border-amber/20 bg-black/30 px-2">
+        <div className="font-mono text-[8px] uppercase tracking-[0.2em] text-amber/80">adversarial tokens · live</div>
         <div className="overflow-hidden">
           <div className="nl-ticker flex w-max gap-4 whitespace-nowrap font-mono text-[10px] text-platinum/80">
             {[0, 1].map((k) => (
               <span key={k} className="flex gap-4">
                 {tokens.map((t, i) => (
-                  <span key={`${k}-${i}`} className={i % 3 === 0 ? "text-crimson" : ""}>
+                  <span key={`${k}-${i}`} className={i % 3 === 0 ? "text-amber" : ""}>
                     {t}
                   </span>
                 ))}
@@ -190,7 +191,7 @@ export function ContainmentMini() {
         <div className="mt-1 font-mono text-[9px] text-platinum/60">
           {blocked} blocked · {denied} syscalls denied
         </div>
-        <div className="font-mono text-[8px] uppercase tracking-[0.2em] text-platinum/35">eBPF + MicroVM · simulated</div>
+        <div className="mt-0.5"><Boundary kind="simulated" label="SIMULATED · eBPF + MICROVM" /></div>
       </div>
     </div>
   );

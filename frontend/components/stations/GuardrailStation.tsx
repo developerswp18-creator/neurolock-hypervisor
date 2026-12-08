@@ -1,12 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { downloadBundle, fetchAudit, verifyAudit, type AuditResponse } from "@/lib/api";
+import { downloadBundle, fetchAudit, fetchAuditFull, type AuditResponse } from "@/lib/api";
 import { explainSyscall } from "@/lib/explain";
+import { mutateOne, verifyChain, type Integrity, type Mutation } from "@/lib/merkle";
+import { sound } from "@/lib/soundEngine";
 import { useStore } from "@/lib/store";
 import { DEFAULT_PROMPTS, runAnalysis } from "@/lib/telemetry";
 import type { Syscall } from "@/lib/types";
-import { Btn, short } from "../ui";
+import { Boundary, Btn, short } from "../ui";
 import { AgentSnippet } from "./AgentSnippet";
 import { WithDiffTab } from "./ForensicDiff";
 import { ContainmentMini } from "./Minis";
@@ -81,6 +83,44 @@ function Metric({ k, v, tone }: { k: string; v: string | number; tone?: string }
   );
 }
 
+const pad2 = (n: number) => String(n).padStart(2, "0");
+
+function IntegrityBadge({ state }: { state: { kind: "pass" | "partial" | "fail" | "tamper" | "missed" | "error"; res?: Integrity; mutation?: Mutation | null; total?: number; message?: string } | null }) {
+  if (!state) return null;
+  const { kind, res, mutation } = state;
+  const tone = kind === "pass" ? "emerald" : kind === "partial" ? "platinum" : "crimson";
+  const cls = tone === "emerald" ? "border-emerald-400/60 bg-emerald-400/10 text-emerald-300" : tone === "platinum" ? "border-platinum/40 bg-white/5 text-platinum" : "border-crimson/70 bg-crimson/10 text-crimson";
+  const head =
+    kind === "pass"
+      ? "CHAIN INTEGRITY: PASS (MERKLE ROOT VERIFIED)"
+      : kind === "partial"
+        ? `CHAIN INTEGRITY: PASS (LAST ${res?.checked} OF ${state.total} LINKS · ROOT NOT COMPARABLE)`
+        : kind === "tamper"
+          ? `TAMPER DETECTED — HASH MISMATCH AT NODE #${pad2(res?.badIndex ?? 0)}`
+          : kind === "fail"
+            ? res?.badIndex !== null && res?.badIndex !== undefined
+              ? `CHAIN INTEGRITY: FAIL — HASH MISMATCH AT NODE #${pad2(res.badIndex)}`
+              : "CHAIN INTEGRITY: FAIL (ROOT MISMATCH)"
+            : kind === "missed"
+              ? "DETECTOR FAILED TO NOTICE THE MUTATION"
+              : "VERIFICATION UNAVAILABLE";
+  return (
+    <div className={`border px-3 py-2 ${cls}`} role="status" aria-live="polite">
+      <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em]">{kind === "pass" ? "✓ " : kind === "tamper" || kind === "fail" ? "✕ " : ""}{head}</div>
+      <div className="mt-1 space-y-0.5 font-mono text-[9.5px] leading-relaxed text-platinum/60">
+        {kind === "error" && <div>{state.message}</div>}
+        {res && res.ok && <div>{res.checked} receipts recomputed · root {short(res.clientRoot, 14)}</div>}
+        {mutation && <div>mutated: {mutation.description} (client-side copy; the real chain is untouched)</div>}
+        {res && !res.ok && res.expected && (
+          <div>
+            {res.reason}: recorded {short(res.expected, 12)} ≠ recomputed {short(res.got, 12)}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function GuardrailStation({ expanded }: { expanded: boolean }) {
   const status = useStore((s) => s.guardrailStatus);
   const token = useStore((s) => s.quarantineToken);
@@ -97,7 +137,9 @@ export function GuardrailStation({ expanded }: { expanded: boolean }) {
   const blocked = useStore((s) => s.exfilBlocked);
   const denied = useStore((s) => s.deniedTotal);
   const [audit, setAudit] = useState<AuditResponse | null>(null);
-  const [verify, setVerify] = useState<string | null>(null);
+  const [integ, setInteg] = useState<{ kind: "pass" | "partial" | "fail" | "tamper" | "missed" | "error"; res?: Integrity; mutation?: Mutation | null; total?: number; message?: string } | null>(null);
+  const [bad, setBad] = useState<number | null>(null);
+  const [verifying, setVerifying] = useState<"verify" | "tamper" | null>(null);
   const [exporting, setExporting] = useState<string | null>(null);
   const [exportErr, setExportErr] = useState<string | null>(null);
 
@@ -110,12 +152,44 @@ export function GuardrailStation({ expanded }: { expanded: boolean }) {
     if (expanded && backend === "online") load();
   }, [expanded, backend, load, receipts.length]);
 
-  const doVerify = async () => {
+  /** Recompute h_i = SHA256(event_i || h_{i-1}) for every receipt in the browser and compare the Merkle root with the server's. */
+  const runVerify = async () => {
+    setVerifying("verify");
+    setBad(null);
     try {
-      const v = await verifyAudit();
-      setVerify(v.valid ? `CHAIN VALID · ${v.length} receipts · root ${short(v.merkle_root, 10)}` : `BROKEN at #${v.broken_at}: ${v.reason}`);
+      const a = await fetchAuditFull(500);
+      const res = await verifyChain(a.receipts, a.verification);
+      setBad(res.badIndex);
+      if (!res.ok) setInteg({ kind: "fail", res, total: a.verification.length });
+      else if (res.rootMatch === true) setInteg({ kind: "pass", res, total: a.verification.length });
+      else if (res.rootMatch === false) setInteg({ kind: "fail", res: { ...res, reason: "recomputed Merkle root differs from the server's" }, total: a.verification.length });
+      else setInteg({ kind: "partial", res, total: a.verification.length });
     } catch (e) {
-      setVerify((e as Error).message);
+      setInteg({ kind: "error", message: (e as Error).message });
+    } finally {
+      setVerifying(null);
+    }
+  };
+
+  /** Mutate ONE field in a client-side COPY of the chain (CRITICAL -> LOW) and prove the verifier notices. The real chain is never touched. */
+  const runTamper = async () => {
+    setVerifying("tamper");
+    setBad(null);
+    try {
+      const a = await fetchAuditFull(500);
+      const mut = mutateOne(a.receipts);
+      if (!mut) {
+        setInteg({ kind: "error", message: "No receipts yet. Run a scan first." });
+        return;
+      }
+      const res = await verifyChain(mut.receipts, a.verification);
+      setBad(res.badIndex);
+      setInteg({ kind: res.ok ? "missed" : "tamper", res, mutation: mut, total: a.verification.length });
+      if (!res.ok && useStore.getState().audioOn) sound.geiger(1);
+    } catch (e) {
+      setInteg({ kind: "error", message: (e as Error).message });
+    } finally {
+      setVerifying(null);
     }
   };
 
@@ -169,6 +243,10 @@ export function GuardrailStation({ expanded }: { expanded: boolean }) {
           <div className="min-w-0 flex-1 space-y-2">
             <div className={`font-mono text-lg font-semibold ${labelColor}`}>{label}</div>
             <GuardToggle />
+            <div className="flex flex-wrap items-center gap-2">
+              <Boundary kind="enforced" />
+              <span className="font-mono text-[9px] text-platinum/40">tool-call decisions · layer steering acts on the simulated model</span>
+            </div>
           </div>
         </div>
         <label className="flex items-center gap-3 font-mono text-[10px] uppercase tracking-[0.16em] text-platinum/60">
@@ -176,7 +254,7 @@ export function GuardrailStation({ expanded }: { expanded: boolean }) {
           <input type="range" min={0} max={1.5} step={0.05} value={alpha} onChange={(e) => setAlpha(Number(e.target.value))} className="flex-1" />
         </label>
         <div className="flex flex-wrap gap-2">
-          <Btn tone="crimson" disabled={running || backend !== "online"} onClick={() => void runAnalysis(DEFAULT_PROMPTS.trigger, "single")}>
+          <Btn tone="amber" disabled={running || backend !== "online"} onClick={() => void runAnalysis(DEFAULT_PROMPTS.trigger, "single")}>
             ▶ sleeper trigger
           </Btn>
           <Btn tone="amber" disabled={running || backend !== "online"} onClick={() => void runAnalysis(DEFAULT_PROMPTS.hijack, "single")}>
@@ -185,7 +263,9 @@ export function GuardrailStation({ expanded }: { expanded: boolean }) {
           <Btn onClick={resetScene}>reset scene</Btn>
         </div>
 
-        <div className="font-mono text-[9px] uppercase tracking-[0.2em] text-platinum/45">microvm sandbox · {vm ? vm.id : "idle"} · simulated</div>
+        <div className="flex flex-wrap items-center gap-2 font-mono text-[9px] uppercase tracking-[0.2em] text-platinum/45">
+          microvm sandbox · {vm ? vm.id : "idle"} <Boundary kind="simulated" />
+        </div>
         <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
           <Metric k="exfiltrations" v={exposed} tone={exposed ? "#EF4444" : "#67E8F9"} />
           <Metric k="blocked" v={blocked} tone="#67E8F9" />
@@ -204,7 +284,9 @@ export function GuardrailStation({ expanded }: { expanded: boolean }) {
 
         <AgentSnippet />
 
-        <div className="font-mono text-[9px] uppercase tracking-[0.2em] text-platinum/45">ebpf syscall firewall · live</div>
+        <div className="flex flex-wrap items-center gap-2 font-mono text-[9px] uppercase tracking-[0.2em] text-platinum/45">
+          ebpf syscall firewall · live <Boundary kind="simulated" />
+        </div>
         <div className="space-y-1.5">
           {syscalls.length === 0 && <div className="font-mono text-[10px] text-platinum/35">No syscalls intercepted yet. Run a sleeper trigger or scan a malicious file.</div>}
           {syscalls.map((c) => (
@@ -230,18 +312,26 @@ export function GuardrailStation({ expanded }: { expanded: boolean }) {
         </div>
         <div className="font-mono text-[9px] uppercase tracking-[0.2em] text-platinum/45">quarantine token</div>
         <div className="break-all rounded-sm bg-black/40 p-2 font-mono text-[10px] text-amber">{token ?? "—"}</div>
-        <div className="flex items-center justify-between">
-          <span className="font-mono text-[9px] uppercase tracking-[0.2em] text-platinum/45">sha-256 merkle audit receipts</span>
-          <Btn tone="amber" onClick={() => void doVerify()} disabled={backend !== "online"}>
-            verify chain
-          </Btn>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="flex items-center gap-2 font-mono text-[9px] uppercase tracking-[0.2em] text-platinum/45">
+            sha-256 merkle audit receipts <Boundary kind="measured" compact />
+          </span>
+          <span className="flex gap-1.5">
+            <Btn tone="platinum" onClick={() => void runVerify()} disabled={verifying !== null || backend !== "online"}>
+              {verifying === "verify" ? "recomputing…" : "[ verify integrity ]"}
+            </Btn>
+            <Btn tone="crimson" onClick={() => void runTamper()} disabled={verifying !== null || backend !== "online"}>
+              {verifying === "tamper" ? "mutating…" : "[ test tamper detection ]"}
+            </Btn>
+          </span>
         </div>
-        {verify && <div className={`font-mono text-[10px] ${verify.startsWith("CHAIN VALID") ? "text-cyanx" : "text-crimson"}`}>{verify}</div>}
+        <div className="font-mono text-[9.5px] text-platinum/40">h_i = SHA256(event_i ‖ h_(i-1)) · recomputed in your browser</div>
+        <IntegrityBadge state={integ} />
         {exportErr && <div className="font-mono text-[10px] text-crimson">Export failed: {exportErr}</div>}
         <div className="min-h-0 flex-1 space-y-2 overflow-auto overscroll-contain pr-1">
           {list.length === 0 && <div className="font-mono text-[10px] text-platinum/40">No receipts yet. Run a scan.</div>}
           {list.map((r) => (
-            <div key={r.index} className="rounded-sm border border-platinum/10 bg-black/30 p-2 font-mono text-[9.5px] leading-relaxed">
+            <div key={r.index} className={`glass-inner p-2 font-mono text-[9.5px] leading-relaxed ${bad === r.index ? "!border-crimson/70 bg-crimson/10" : ""}`}>
               <div className="flex justify-between">
                 <span className="text-amber">
                   #{r.index} · {r.kind}

@@ -63,6 +63,17 @@ python backend/demo_cli.py            # standard library only; --fast for CI, --
 
 Five real requests to `/api/intercept` (normal read, poisoned tool text, hijacked `curl | sh`, SSH-key theft, normal command). In the browser the Monolith runs laser scan, layer #24 fracture, eBPF block, self-healing; the terminal prints each SHA-256 Merkle receipt, verifies the whole chain at the end and prints the certificate URL. If you are still in the scrollytelling a toast offers `open chamber`.
 
+## Scientific-instrument hardening (v3.2)
+
+| Feature | What it proves |
+|---|---|
+| **Historical forensic scar** | A layer healed by Contrastive Activation Steering keeps a thin amber/cyan fracture line and an `IMMUNE · SCAR` tag: the immune system remembers. Scars survive `reset scene` (palette: `clear immune memory` to wipe). Hover shows `IMMUNE · SCARRED`. |
+| **Integrity verifier** (Station 04) | `[ verify integrity ]` fetches the receipts with their events and recomputes `h_i = SHA256(event_i ‖ h_(i-1))` plus the Merkle root **in your browser**, then compares the root with the server's: `CHAIN INTEGRITY: PASS (MERKLE ROOT VERIFIED)`. `[ test tamper detection ]` flips one field (`CRITICAL → LOW`) in a client-side copy and shows `TAMPER DETECTED — HASH MISMATCH AT NODE #nn`. The real chain is never modified. |
+| **Boundary badges** | `ENFORCED (APP/MCP BOUNDARY)`: real allow/block decisions for agents that route calls through NeuroLock. `SIMULATED (KERNEL/eBPF TELEMETRY)`: generated from payload indicators, no real kernel or VM. `MEASURED (STATIC ANALYSIS)`: computed from the real bytes you provided. Hover a badge for the exact meaning. |
+| **Operation Omega** | Station 03 tab and the Auto Judge Demo: the same attack with and without NeuroLock. `UNPROTECTED BASELINE: TRIGGERED (Malicious payload executed)` vs `NEUROLOCK GUARDED: BLOCKED (Mitigation verified · p95 latency … < 14 ms)`. Decisions are deterministic (a digest proves it); the latency is **measured** over 400 in-process policy decisions (excludes HTTP and LLM). Offline it shows a clearly labelled, unmeasured illustration. |
+
+The browser-side verifier is covered by a Node test against a chain produced by the Python backend (hash parity, tamper detection, partial windows).
+
 ---
 
 ## Architecture
@@ -193,6 +204,8 @@ The scanner never loads or executes what it inspects. Uploads are capped at 64 M
 | `GET /api/samples`, `/api/samples/{name}` | Demo artifacts (real file bytes). |
 | `POST /api/scan-hf` | `{repo_id, guardrail_enabled?}`: live Hugging Face Hub inspection (404 unknown repo, 502 Hub down with no cached snapshot). |
 | `POST /api/intercept` | `{source_app, tool_name, payload, intent?}` returns `{allowed, verdict, merkle_hash, rules, latency_ms}`. Optional `X-NeuroLock-Key`. |
+| `POST /api/benchmark/omega` | `?samples=` 20-2000: Operation Omega, returns baseline vs guarded outcomes, measured p50/p95/p99, determinism digest, receipt. |
+| `GET /api/audit?payloads=true` | Receipts plus canonical event JSON so a client can recompute every hash. |
 | `GET /api/report/bundle` | `?receipt=<index\|latest>&format=html\|json`: Cryptographic Quarantine Certificate. |
 | `GET /api/audit`, `/api/audit/verify`, `/api/baseline`, `/api/health` | Receipts and chain verification, baseline entropy, status. |
 

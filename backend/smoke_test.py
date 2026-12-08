@@ -157,6 +157,20 @@ def main_test() -> int:
         check("GET /api/report/bundle unknown -> 404", c.get("/api/report/bundle?receipt=999999").status_code == 404)
         check("GET /api/report/bundle bad id -> 422", c.get("/api/report/bundle?receipt=abc").status_code == 422)
 
+        # ---- v3.2: independent recomputation + Operation Omega
+        import hashlib
+
+        full = c.get("/api/audit?limit=100&payloads=true").json()
+        rs = full["receipts"]
+        ok_payload = all(hashlib.sha256(r["payload"].encode()).hexdigest() == r["payload_hash"] for r in rs)
+        ok_chain = all(hashlib.sha256(f"{r['index']}|{r['kind']}|{r['ts']:.6f}|{r['payload_hash']}|{r['prev_hash']}".encode()).hexdigest() == r["sha256_hash"] for r in rs)
+        check("GET /api/audit?payloads=true: payload + chain hashes recompute client-style", bool(rs) and ok_payload and ok_chain)
+        om = c.post("/api/benchmark/omega?samples=50").json()
+        check("POST /api/benchmark/omega: baseline TRIGGERED, guarded BLOCKED", om["baseline"]["status"] == "TRIGGERED" and om["guarded"]["status"] == "BLOCKED" and om["passed"], str(om)[:200])
+        check("  measured p95 under the 14 ms budget", om["latency"]["measured"] and om["latency"]["p95_ms"] < 14.0, str(om["latency"]))
+        om2 = c.post("/api/benchmark/omega?samples=50").json()
+        check("  decisions are deterministic (same digest)", om["determinism_digest"] == om2["determinism_digest"])
+
         # ---- SSE format (the live generator never ends, so we check the producer side)
         from telemetry import sse_format
 

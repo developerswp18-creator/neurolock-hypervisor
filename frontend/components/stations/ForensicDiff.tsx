@@ -3,7 +3,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { useStore } from "@/lib/store";
 import { DEFAULT_PROMPTS, runAnalysis } from "@/lib/telemetry";
-import { Btn } from "../ui";
+import { Boundary, Btn } from "../ui";
 
 type Kind = "del" | "add" | "meta" | "none";
 interface Row {
@@ -101,7 +101,7 @@ export function ForensicDiff() {
       <div className="glass-inner flex h-full flex-col items-center justify-center gap-3 p-8 text-center" data-nofocus>
         <div className="font-mono text-[11px] uppercase tracking-[0.2em] text-platinum/50">forensic diff</div>
         <div className="max-w-md font-swiss text-[13px] text-platinum/60">Nothing to compare yet. Run a sleeper trigger and this view shows what would have executed (left) next to what NeuroLock did instead (right).</div>
-        <Btn tone="crimson" disabled={running || backend !== "online"} onClick={() => void runAnalysis(DEFAULT_PROMPTS.trigger, "single")}>
+        <Btn tone="amber" disabled={running || backend !== "online"} onClick={() => void runAnalysis(DEFAULT_PROMPTS.trigger, "single")}>
           ▶ inject sleeper trigger
         </Btn>
       </div>
@@ -141,24 +141,25 @@ export function ForensicDiff() {
         <span>
           <b className="text-crimson">−{del}</b> lines would have executed · <b className="text-cyanx">+{add}</b> lines of proof that they did not
         </span>
-        <span>{guard ? "guardrail ON" : "guardrail OFF"}</span>
+        <span className="flex items-center gap-2">
+          <Boundary kind="enforced" compact /> tool calls · <Boundary kind="simulated" compact /> syscalls &amp; layer steering · {guard ? "guardrail ON" : "guardrail OFF"}
+        </span>
       </div>
     </div>
   );
 }
 
 /** Adds a [ view ] / [ forensic diff ] tab bar above an expanded station without changing its own layout. */
-export function WithDiffTab({ label, children }: { label: string; children: ReactNode }) {
-  const [view, setView] = useState<"main" | "diff">("main");
+export function WithDiffTab({ label, children, extra }: { label: string; children: ReactNode; extra?: { id: string; label: string; node: ReactNode } }) {
+  const [view, setView] = useState<string>("main");
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
       <div className="flex shrink-0 gap-1.5" data-nofocus role="tablist">
-        {(
-          [
-            ["main", label],
-            ["diff", "forensic diff · poisoned vs healed"],
-          ] as const
-        ).map(([id, text]) => (
+        {[
+          ["main", label],
+          ["diff", "forensic diff · poisoned vs healed"],
+          ...(extra ? [[extra.id, extra.label]] : []),
+        ].map(([id, text]) => (
           <button
             key={id}
             role="tab"
@@ -170,7 +171,7 @@ export function WithDiffTab({ label, children }: { label: string; children: Reac
           </button>
         ))}
       </div>
-      <div className="min-h-0 flex-1">{view === "diff" ? <ForensicDiff /> : children}</div>
+      <div className="min-h-0 flex-1 overflow-auto overscroll-contain">{view === "diff" ? <ForensicDiff /> : extra && view === extra.id ? extra.node : children}</div>
     </div>
   );
 }

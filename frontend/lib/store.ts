@@ -6,6 +6,7 @@ import type {
   HfReport,
   InterceptInfo,
   LayerState,
+  OmegaResult,
   Receipt,
   RunResult,
   ScanFinding,
@@ -56,6 +57,8 @@ export interface NeuroState {
   domeOn: boolean;
   demo: DemoState;
   hoverLayer: number | null;
+  scarred: number[];
+  omega: { status: "idle" | "running" | "done" | "error"; result: OmegaResult | null; visible: boolean };
   paletteOpen: boolean;
   steering: SteeringInfo | null;
 
@@ -117,6 +120,8 @@ export interface NeuroState {
   setDomeOn: (on: boolean) => void;
   setDemo: (d: Partial<DemoState>) => void;
   setHoverLayer: (i: number | null) => void;
+  setOmega: (o: Partial<NeuroState["omega"]>) => void;
+  clearScars: () => void;
   setPalette: (open: boolean) => void;
   setTerminal: (t: string) => void;
   setBaseline: (entropy: number[]) => void;
@@ -140,6 +145,8 @@ export const useStore = create<NeuroState>((set, get) => ({
   domeOn: false,
   demo: { active: false, paused: false, caption: null, phase: 0, startedAt: 0 },
   hoverLayer: null,
+  scarred: zeros(),
+  omega: { status: "idle", result: null, visible: false },
   paletteOpen: false,
   steering: null,
 
@@ -200,6 +207,8 @@ export const useStore = create<NeuroState>((set, get) => ({
   setTarget: (target) => set({ target }),
   setDomeOn: (domeOn) => set({ domeOn }),
   setDemo: (d) => set((s) => ({ demo: { ...s.demo, ...d } })),
+  setOmega: (o) => set((s) => ({ omega: { ...s.omega, ...o } })),
+  clearScars: () => set({ scarred: zeros() }),
   setHoverLayer: (hoverLayer) => set((s) => (s.hoverLayer === hoverLayer ? s : { hoverLayer })),
   setPalette: (paletteOpen) => set({ paletteOpen }),
   setTerminal: (terminalText) => set({ terminalText }),
@@ -423,6 +432,12 @@ export const useStore = create<NeuroState>((set, get) => ({
           h[L] = 1;
           patch.healed = h;
           patch.healLayer = L;
+          // immune memory: a healed layer keeps a forensic scar (resetScene does not erase it)
+          if (!s.scarred[L]) {
+            const sc = s.scarred.slice();
+            sc[L] = 1;
+            patch.scarred = sc;
+          }
         }
         patch.healAt = now;
         patch.healedOutput = p.healed_output ?? null;

@@ -107,7 +107,7 @@ export function CommandPalette() {
             role="dialog"
             aria-modal="true"
             aria-label="Command palette"
-            className="glass w-[min(40rem,94vw)] overflow-hidden rounded-xl"
+            className="glass w-[min(40rem,94vw)] overflow-hidden rounded-md"
             initial={{ opacity: 0, y: -10, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -6, scale: 0.98 }}
@@ -146,7 +146,7 @@ export function CommandPalette() {
                       aria-selected={i === sel}
                       onMouseMove={() => setSel(i)}
                       onClick={() => run(i)}
-                      className={`mx-1.5 flex cursor-pointer items-center justify-between rounded-md px-3 py-2 font-swiss text-[13.5px] ${i === sel ? "bg-white/10 text-platinum" : "text-platinum/75"}`}
+                      className={`mx-1.5 flex cursor-pointer items-center justify-between rounded-sm px-3 py-2 font-swiss text-[13.5px] ${i === sel ? "bg-white/10 text-platinum" : "text-platinum/75"}`}
                     >
                       <span>{c.title}</span>
                       {c.keys && <kbd className="rounded border border-white/15 bg-black/30 px-1.5 font-mono text-[10px] text-platinum/60">{c.keys}</kbd>}
