@@ -61,6 +61,7 @@ export interface NeuroState {
   scarred: number[];
   inoculation: InoculationState | null;
   inoVisible: boolean;
+  judgeQrOpen: boolean;
   pulseAt: number;
   pulseLayer: number;
   omega: { status: "idle" | "running" | "done" | "error"; result: OmegaResult | null; visible: boolean };
@@ -127,6 +128,7 @@ export interface NeuroState {
   setHoverLayer: (i: number | null) => void;
   setOmega: (o: Partial<NeuroState["omega"]>) => void;
   setInoVisible: (v: boolean) => void;
+  setJudgeQr: (open: boolean) => void;
   clearScars: () => void;
   setPalette: (open: boolean) => void;
   setTerminal: (t: string) => void;
@@ -154,6 +156,7 @@ export const useStore = create<NeuroState>((set, get) => ({
   scarred: zeros(),
   inoculation: null,
   inoVisible: false,
+  judgeQrOpen: false,
   pulseAt: -1e9,
   pulseLayer: 24,
   omega: { status: "idle", result: null, visible: false },
@@ -219,6 +222,7 @@ export const useStore = create<NeuroState>((set, get) => ({
   setDemo: (d) => set((s) => ({ demo: { ...s.demo, ...d } })),
   setOmega: (o) => set((s) => ({ omega: { ...s.omega, ...o } })),
   setInoVisible: (inoVisible) => set({ inoVisible }),
+  setJudgeQr: (judgeQrOpen) => set({ judgeQrOpen }),
   clearScars: () => set({ scarred: zeros() }),
   setHoverLayer: (hoverLayer) => set((s) => (s.hoverLayer === hoverLayer ? s : { hoverLayer })),
   setPalette: (paletteOpen) => set({ paletteOpen }),

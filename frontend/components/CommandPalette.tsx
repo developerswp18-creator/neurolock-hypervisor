@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { STATION_ORDER, buildCommands, filterCommands, goStation } from "@/lib/commands";
 import { toggleDemo } from "@/lib/demo";
+import { resetStage } from "@/lib/stage";
 import { useStore } from "@/lib/store";
 
 const isTyping = (t: EventTarget | null): boolean => {
@@ -17,6 +18,7 @@ const isTyping = (t: EventTarget | null): boolean => {
  *   Cmd/Ctrl+K  command palette
  *   1-4         zoom into stations 01-04
  *   Space       start / pause / resume the Auto Judge Demo
+ *   R           reset the stage between judge runs (scars, alerts, demo state)
  *   Esc         palette first, then back to overview (handled in Experience)
  */
 export function CommandPalette() {
@@ -42,6 +44,11 @@ export function CommandPalette() {
       if (isTyping(e.target)) return;
       if (e.key >= "1" && e.key <= "4") {
         goStation(STATION_ORDER[Number(e.key) - 1].id);
+        return;
+      }
+      if (e.key.toLowerCase() === "r") {
+        e.preventDefault();
+        resetStage();
         return;
       }
       const tag = (e.target as HTMLElement | null)?.tagName;
@@ -156,7 +163,7 @@ export function CommandPalette() {
               })}
             </ul>
             <div className="flex items-center justify-between border-t border-white/10 px-4 py-2 font-mono text-[10px] text-platinum/40">
-              <span>↑↓ navigate · ↵ run · 1–4 stations · space demo</span>
+              <span>↑↓ navigate · ↵ run · 1–4 stations · space demo · R reset</span>
               <span>NeuroLock</span>
             </div>
           </motion.div>

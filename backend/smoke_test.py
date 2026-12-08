@@ -47,9 +47,10 @@ def stages_since(mark: int) -> list[str]:
 async def _fake_fetch(repo_id: str) -> dict:
     if repo_id == "missing/repo":
         raise hf_scanner.HubNotFound(repo_id)
-    if repo_id not in ("bert-base-uncased", "gpt2", "mistralai/Mistral-7B-v0.1"):
+    snap = hf_scanner.snapshot_for(repo_id)
+    if snap is None:
         raise hf_scanner.HubUnavailable("simulated rate limit")
-    return {**hf_scanner.SNAPSHOTS[repo_id], "gated_blocked": False}
+    return {**snap, "gated_blocked": False}
 
 
 def main_test() -> int:
@@ -60,6 +61,12 @@ def main_test() -> int:
         check("GET /api/health", h["status"] == "ok" and h["version"] == "3.0.0", str(h))
         b = c.get("/api/baseline").json()
         check("GET /api/baseline (32 layers, ~7 bits)", len(b["entropy"]) == 32 and 6.5 < b["entropy"][0] < 8.0, str(b["entropy"][:2]))
+
+        # ---- LAN CORS: a judge's phone on the same Wi-Fi must be able to call /api/intercept
+        pre = c.options("/api/intercept", headers={"Origin": "http://192.168.1.20:3000", "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type"})
+        check("CORS preflight from a private-LAN origin is allowed", pre.status_code == 200 and pre.headers.get("access-control-allow-origin") == "http://192.168.1.20:3000", str(dict(pre.headers)))
+        bad = c.options("/api/intercept", headers={"Origin": "http://evil.example.com", "Access-Control-Request-Method": "POST"})
+        check("CORS preflight from a public origin is refused", bad.headers.get("access-control-allow-origin") is None)
 
         # ---- samples + artifact scanner
         lst = c.get("/api/samples").json()["samples"]
@@ -118,6 +125,9 @@ def main_test() -> int:
             r = c.post("/api/scan-hf", json={"repo_id": f"https://huggingface.co/{rid}"})
             ok = r.status_code == 202 and r.json()["report"]["architecture"]["num_hidden_layers"] == 12 and len(r.json()["report"]["prisms"]) == 32
             check(f"POST /api/scan-hf {rid}", ok, r.text[:150])
+        r = c.post("/api/scan-hf", json={"repo_id": "meta-llama/Llama-3.2-1B"})
+        rep = r.json().get("report", {})
+        check("POST /api/scan-hf meta-llama/Llama-3.2-1B (cached fixture, gated)", r.status_code == 202 and rep.get("architecture", {}).get("num_hidden_layers") == 16 and rep.get("gated") == "manual", r.text[:150])
         check("POST /api/scan-hf not found -> 404", c.post("/api/scan-hf", json={"repo_id": "missing/repo"}).status_code == 404)
         check("POST /api/scan-hf hub down, no snapshot -> 502", c.post("/api/scan-hf", json={"repo_id": "someorg/unknown"}).status_code == 502)
         check("POST /api/scan-hf bad id -> 422", c.post("/api/scan-hf", json={"repo_id": "../../etc/passwd"}).status_code == 422)

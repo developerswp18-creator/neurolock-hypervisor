@@ -46,13 +46,17 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="NeuroLock Hypervisor API", version="3.0.0", lifespan=lifespan)
 
+# Local origins always; private-LAN origins (RFC 1918 + *.local) so a judge's phone on the same Wi-Fi can use /judge.
+# Set CORS_ALLOW_LAN=false to restrict the API to this machine's browsers only.
+_LAN = r"|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}|[A-Za-z0-9-]+\.local"
+ORIGIN_REGEX = rf"https?://(127\.0\.0\.1|localhost{_LAN if os.getenv('CORS_ALLOW_LAN', 'true').lower() != 'false' else ''})(:\d+)?"
 origins = [o.strip() for o in os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",") if o.strip()]
 if "http://localhost:3000" not in origins:
     origins.append("http://localhost:3000")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
-    allow_origin_regex=r"http://(127\.0\.0\.1|localhost):\d+",
+    allow_origin_regex=ORIGIN_REGEX,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -83,6 +87,8 @@ async def health() -> dict:
         "version": "3.0.0",
         "features": ["artifact-scanner", "mcp-semantic-firewall", "ebpf-microvm-sim", "langgraph-swarm", "merkle-audit", "hf-hub-inspector", "runtime-interceptor", "audit-bundle-export"],
         "intercept_auth": bool(os.getenv("NEUROLOCK_API_KEY")),
+        "hf_snapshots": list(hf_scanner.SNAPSHOTS),
+        "hf_offline_forced": hf_scanner._offline_forced(),
     }
 
 

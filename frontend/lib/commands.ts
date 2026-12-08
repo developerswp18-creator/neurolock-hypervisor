@@ -1,6 +1,7 @@
 import { agentSnippet, downloadBundle } from "./api";
 import { scrollToChamber, startDemo, stopDemo, toggleDemo } from "./demo";
 import { startInoculation } from "./inoculation";
+import { resetStage } from "./stage";
 import { sound } from "./soundEngine";
 import { useStore } from "./store";
 import { DEFAULT_PROMPTS, runAnalysis, runHfScan } from "./telemetry";
@@ -95,6 +96,8 @@ export function buildCommands(): Command[] {
     { id: "immunity", title: "Test cross-agent immunity (Agent-A poisoned, Agent-B blocked)", group: "Attack", run: inChamber(() => void startInoculation(false)) },
     { id: "guardrail", title: "Toggle Guardrail & Activation Steering", group: "Controls", run: () => { const s = useStore.getState(); s.setGuardrail(!s.guardrailEnabled); } },
     { id: "audio", title: "Toggle audio telemetry", group: "Controls", run: toggleAudio },
+    { id: "judge-qr", title: "Show the judge QR code (phone red-team console)", group: "Navigate", run: () => useStore.getState().setJudgeQr(true) },
+    { id: "reset-stage", title: "Reset stage between judge runs (scars, alerts, demo)", group: "Controls", keys: "R", run: resetStage },
     { id: "clear-scars", title: "Clear immune memory (remove forensic scars)", group: "Controls", run: () => useStore.getState().clearScars() },
     { id: "reset", title: "Reset scene (heal all layers, clear logs)", group: "Controls", run: () => useStore.getState().resetScene() },
     { id: "export", title: "Export latest Merkle audit certificate (HTML)", group: "Export", run: () => downloadBundle("latest", "html").catch(() => useStore.getState().setError("Export failed: is the API running?")) },

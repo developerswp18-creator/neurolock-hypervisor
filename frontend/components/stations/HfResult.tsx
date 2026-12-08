@@ -48,7 +48,7 @@ export function HfResult({ r }: { r: HfReport }) {
         <Cell k="hidden size" v={a.hidden_size} />
         <Cell k="heads" v={a.num_attention_heads} />
         <Cell k="vocab" v={fmtN(a.vocab_size)} />
-        <Cell k="params" v={fmtN(a.total_parameters)} />
+        <Cell k="params" v={a.total_parameters ? fmtN(a.total_parameters) : a.estimated_parameters ? `≈ ${fmtN(a.estimated_parameters)}` : "n/a"} />
         <Cell k="type" v={a.model_type} />
       </div>
 
