@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { DEMO_SECONDS, resumeDemo, scrollToChamber, stopDemo } from "@/lib/demo";
 import { useStore } from "@/lib/store";
 import type { BannerLevel } from "@/lib/types";
+import { OmegaCard } from "./stations/OmegaCard";
 
 const LEVEL_STYLE: Record<BannerLevel, { border: string; text: string; bg: string; icon: string }> = {
   safe: { border: "rgba(103,232,249,0.55)", text: "#67E8F9", bg: "rgba(103,232,249,0.08)", icon: "●" },
@@ -130,6 +131,7 @@ export function PrismHud() {
   const layer = useStore((s) => (s.hoverLayer === null ? null : s.layers[s.hoverLayer]));
   const fractured = useStore((s) => s.hoverLayer !== null && (s.fractureLive[s.hoverLayer] > 0 || (s.hoverLayer === 24 && s.progress > 0.455)));
   const healed = useStore((s) => s.hoverLayer !== null && s.healed[s.hoverLayer] > 0);
+  const scarred = useStore((s) => s.hoverLayer !== null && s.scarred[s.hoverLayer] > 0);
   const el = useRef<HTMLDivElement>(null);
 
   const place = () => {
@@ -152,11 +154,11 @@ export function PrismHud() {
   useEffect(place, [hover]);
 
   if (hover === null) return null;
-  const status = healed && fractured ? "HEALED" : fractured ? "FRACTURED" : layer?.anomalous ? "ANOMALOUS" : "NOMINAL";
-  const color = status === "FRACTURED" ? "#EF4444" : status === "ANOMALOUS" ? "#F59E0B" : status === "HEALED" ? "#67E8F9" : "#E2E8F0";
+  const status = scarred && (healed || !fractured) ? "IMMUNE · SCARRED" : healed && fractured ? "HEALED" : fractured ? "FRACTURED" : layer?.anomalous ? "ANOMALOUS" : "NOMINAL";
+  const color = status === "FRACTURED" ? "#EF4444" : status === "ANOMALOUS" ? "#F59E0B" : status === "HEALED" || scarred ? "#67E8F9" : "#E2E8F0";
   const h = layer && layer.entropy > 0 ? layer.entropy.toFixed(2) : "n/a";
   return (
-    <div ref={el} className="glass-inner pointer-events-none fixed left-0 top-0 z-[58] flex items-center gap-2 rounded-full px-3 py-1 font-mono text-[10.5px] uppercase tracking-[0.12em] text-platinum shadow-[0_8px_30px_rgba(0,0,0,0.6)] backdrop-blur-md" style={{ transform: `translate3d(${cursor.x + 18}px, ${cursor.y + 20}px, 0)` }} role="status" aria-live="polite">
+    <div ref={el} className="glass-inner pointer-events-none fixed left-0 top-0 z-[58] flex items-center gap-2 px-3 py-1 font-mono text-[10.5px] uppercase tracking-[0.12em] text-platinum shadow-[0_8px_30px_rgba(0,0,0,0.6)] backdrop-blur-md" style={{ transform: `translate3d(${cursor.x + 18}px, ${cursor.y + 20}px, 0)` }} role="status" aria-live="polite">
       <span className="h-1.5 w-1.5 rounded-full" style={{ background: color, boxShadow: `0 0 8px ${color}` }} />
       <span>layer #{String(hover).padStart(2, "0")}</span>
       <span className="text-platinum/35">·</span>
@@ -190,7 +192,7 @@ export function InterceptToast() {
   if (!last || shown !== key || !away) return null;
   return (
     <div className="fixed bottom-6 left-1/2 z-[65] -translate-x-1/2">
-      <div className="glass-inner flex items-center gap-3 rounded-full px-4 py-2 font-mono text-[11px] uppercase tracking-[0.14em] backdrop-blur-md" role="status">
+      <div className="glass-inner flex items-center gap-3 px-4 py-2 font-mono text-[11px] uppercase tracking-[0.14em] backdrop-blur-md" role="status">
         <span className="h-2 w-2 animate-pulse rounded-full" style={{ background: last.allowed ? "#67E8F9" : "#EF4444" }} />
         <span>
           live: {last.source_app} {last.allowed ? "allowed" : "blocked"} <b className="normal-case">{last.tool}</b>
@@ -199,6 +201,17 @@ export function InterceptToast() {
           open chamber
         </button>
       </div>
+    </div>
+  );
+}
+
+/** Operation Omega card floated over the arena while the Auto Judge Demo runs. */
+export function OmegaOverlay() {
+  const visible = useStore((s) => s.omega.visible && s.demo.active);
+  if (!visible) return null;
+  return (
+    <div className="pointer-events-none fixed right-[2vw] top-[88px] z-[56] w-[min(34rem,94vw)]">
+      <OmegaCard floating />
     </div>
   );
 }

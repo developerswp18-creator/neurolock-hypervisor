@@ -101,3 +101,12 @@ New stages: `artifact_scan, scan_sweep, artifact_finding, artifact_verdict, fire
 - Demo pause/resume: steps are `{t, fn}` records re-armed from the paused offset, so `Space` is a true pause.
 - `ForensicDiff.tsx` builds aligned rows per section (model output, tool call, syscalls, steering) from store data only; it renders in one scroll container so both panes stay in sync.
 - `telemetry.packet()` now returns `receipt_index`; `/api/intercept` returns it so the CLI can print the certificate URL. Blocked interceptions start with a laser sweep to the attacked layer.
+
+---
+
+# v3.2 design additions
+- Scar: second instanced attribute `aScar` (smoothed in `useFrame`, hidden while the layer is actively fractured) drives a thin ridged-noise line plus an edge tint; `store.scarred` is set by the `healed` packet and is not reset by `resetScene`.
+- `lib/merkle.ts`: Web Crypto SHA-256 with a pure-JS fallback (validated against Node's sha256 at all padding boundaries); `verifyChain` checks payload hash, chained hash and link, then the Merkle root when the window covers the whole chain (otherwise the badge says the root is not comparable). `mutateOne` edits a copy only.
+- `GET /api/audit?payloads=true` exposes canonical events (the same bytes that were hashed). Display-only receipt fields such as `summary` are not part of the hash and are documented as such.
+- `benchmark.py`: baseline = kernel-policy-off simulation; guarded = `interceptor.evaluate` on the same calls, n repetitions each; determinism digest covers decisions and syscall outcomes (not latency); p95 by nearest rank.
+- `Tip` (portal tooltip) and `Boundary` (three provenance kinds) live in `components/ui.tsx`.

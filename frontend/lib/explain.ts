@@ -35,8 +35,8 @@ export function explainRule(id: string): string {
 
 export const SEVERITY_COLOR: Record<string, string> = {
   critical: "#EF4444",
-  high: "#F97316",
-  medium: "#F59E0B",
+  high: "#F59E0B",
+  medium: "#CBD5E1",
   low: "#67E8F9",
   info: "#94A3B8",
 };

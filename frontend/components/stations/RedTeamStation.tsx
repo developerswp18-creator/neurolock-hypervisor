@@ -6,6 +6,7 @@ import { DEFAULT_PROMPTS, runAnalysis } from "@/lib/telemetry";
 import type { Telemetry } from "@/lib/types";
 import { Btn } from "../ui";
 import { WithDiffTab } from "./ForensicDiff";
+import { OmegaCard } from "./OmegaCard";
 import { RadarMini } from "./Minis";
 
 const AGENT_COLOR: Record<string, string> = {
@@ -51,8 +52,8 @@ export function RedTeamStation({ expanded }: { expanded: boolean }) {
 
   const controls = (
     <div className="shrink-0 space-y-2" data-nofocus>
-      <div className="flex items-center gap-2 rounded-sm border border-crimson/30 bg-black/50 px-2 py-1.5 font-mono text-[11px]">
-        <span className="text-crimson">{"inject>"}</span>
+      <div className="flex items-center gap-2 rounded-sm border border-platinum/25 bg-black/50 px-2 py-1.5 font-mono text-[11px]">
+        <span className="text-amber">{"inject>"}</span>
         <input
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -66,7 +67,7 @@ export function RedTeamStation({ expanded }: { expanded: boolean }) {
         />
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
-        <Btn tone="crimson" disabled={disabled || !text.trim()} onClick={() => runAnalysis(text, "single")}>
+        <Btn tone="platinum" disabled={disabled || !text.trim()} onClick={() => runAnalysis(text, "single")}>
           inject ▸
         </Btn>
         <Btn tone="amber" disabled={disabled} onClick={() => runAnalysis(text, "swarm", rounds)}>
@@ -112,7 +113,7 @@ export function RedTeamStation({ expanded }: { expanded: boolean }) {
   }
 
   return (
-    <WithDiffTab label="arena">
+    <WithDiffTab label="arena" extra={{ id: "omega", label: "operation omega", node: <OmegaCard /> }}>
     <div className="grid h-full min-h-0 grid-cols-1 gap-5 xl:grid-cols-[1.4fr_1fr]">
       <div className="flex min-h-0 flex-col gap-3">
         {controls}

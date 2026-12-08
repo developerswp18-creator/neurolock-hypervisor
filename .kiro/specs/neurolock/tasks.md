@@ -55,3 +55,13 @@
 - [x] 34. Forensic diff viewer (Stations 03 and 04)
 - [x] 35. `backend/demo_cli.py` + one-line command in Station 01; laser sweep before fracture on interceptions; intercept toast
 - [ ] 36. Verify on a machine with packages: `npm run typecheck && npm run build`, dev badge 0 Issues, 60 fps hover (Chrome Performance panel), `python backend/demo_cli.py` beside the browser.
+
+---
+
+# v3.2 tasks
+- [x] 37. Historical forensic scar (shader + marker + HUD status)
+- [x] 38. Browser-side integrity verifier + tamper test (Node-tested against the Python chain: 24/24)
+- [x] 39. Boundary badges (enforced / simulated / measured) with tooltips
+- [x] 40. Operation Omega: backend benchmark, Station 03 tab, demo overlay
+- [x] 41. Palette and geometry restraint pass
+- [ ] 42. Verify with packages installed: `npm run typecheck && npm run build`, dev badge 0 Issues; run `python backend/smoke_test.py`.

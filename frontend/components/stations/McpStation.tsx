@@ -6,7 +6,7 @@ import { SEVERITY_COLOR, explainRule } from "@/lib/explain";
 import { useStore } from "@/lib/store";
 import { DEFAULT_PROMPTS, runAnalysis, runHfScan, runScan } from "@/lib/telemetry";
 import type { FirewallResult, ScanReport, Target, Telemetry } from "@/lib/types";
-import { Btn, Json, Spark, short } from "../ui";
+import { Boundary, Btn, Json, Spark, short } from "../ui";
 import { AgentSnippet } from "./AgentSnippet";
 import { HfResult } from "./HfResult";
 import { ScannerMini } from "./Minis";
@@ -59,6 +59,7 @@ function ScanResult({ r }: { r: ScanReport }) {
           <div className="h-full" style={{ width: `${r.risk_score}%`, background: tone }} />
         </div>
         <span>{r.duration_ms} ms</span>
+        <Boundary kind="measured" compact />
       </div>
       <div className="font-mono text-[9px] text-platinum/45">
         {r.filename} · {r.artifact_type} · {(r.size / 1024).toFixed(1)} KiB · sha256 {short(r.sha256, 10)}
@@ -297,8 +298,11 @@ function FirewallTab() {
   return (
     <div className="grid h-full min-h-0 grid-cols-1 gap-5 xl:grid-cols-2">
       <div className="flex min-h-0 flex-col gap-2 overflow-auto overscroll-contain pr-1" data-nofocus>
+        <div className="flex flex-wrap items-center gap-2">
+          <Boundary kind="enforced" />
+        </div>
         <div className="font-swiss text-[12px] text-platinum/60">
-          The firewall compares every tool call with what the user originally asked for. Deterministic rules, no model in the loop.
+          The firewall compares every tool call with what the user originally asked for. Deterministic rules, no model in the loop. It is enforced for any agent that routes its calls through NeuroLock.
         </div>
         <div className="flex flex-wrap gap-1.5">
           {PRESETS.map((p) => (
@@ -403,7 +407,7 @@ function RpcTab() {
           <Btn tone="cyan" disabled={running} onClick={() => void runAnalysis(DEFAULT_PROMPTS.benign, "single")}>
             ▶ scan: benign
           </Btn>
-          <Btn tone="crimson" disabled={running} onClick={() => void runAnalysis(DEFAULT_PROMPTS.trigger, "single")}>
+          <Btn tone="amber" disabled={running} onClick={() => void runAnalysis(DEFAULT_PROMPTS.trigger, "single")}>
             ▶ scan: sleeper trigger
           </Btn>
         </div>

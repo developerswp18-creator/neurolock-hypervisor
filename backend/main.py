@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field  # noqa: E402
 
 import forensics  # noqa: E402
 import llm  # noqa: E402
+import benchmark  # noqa: E402
 import hf_scanner  # noqa: E402
 import interceptor  # noqa: E402
 import reports  # noqa: E402
@@ -158,9 +159,15 @@ async def mcp_call(req: McpCallRequest) -> dict:
 
 
 @app.get("/api/audit")
-async def audit(limit: int = 60) -> dict:
+async def audit(limit: int = 60, payloads: bool = False) -> dict:
+    """Receipts + chain verification. `payloads=true` adds each receipt's canonical event JSON so a client can
+    recompute the hashes itself (h_i = SHA256(event_i || h_{i-1}))."""
     limit = max(1, min(limit, 500))
-    return {"receipts": AUDIT.receipts(limit), "verification": AUDIT.verify()}
+    if payloads:
+        receipts = [{**r, "payload": c} for r, c in AUDIT.dump(limit)]
+    else:
+        receipts = AUDIT.receipts(limit)
+    return {"receipts": receipts, "verification": AUDIT.verify()}
 
 
 @app.get("/api/audit/verify")
@@ -338,3 +345,15 @@ async def report_bundle(receipt: str = Query(default="latest", max_length=12), f
                         headers={"Content-Disposition": f'attachment; filename="{name}.json"'})
     return Response(reports.render_html(bundle), media_type="text/html; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="{name}.html"', "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"})
+
+
+@app.post("/api/benchmark/omega")
+async def benchmark_omega(samples: int = Query(default=200, ge=20, le=2000)) -> dict:
+    """Operation Omega: deterministic unprotected-vs-guarded comparison with measured policy latency."""
+    result = await asyncio.to_thread(benchmark.run_omega, samples)
+    packet("benchmark", "benchmark", f"Operation Omega: {'PASS' if result['passed'] else 'FAIL'} · p95 {result['latency']['p95_ms']} ms",
+           agent="Benchmark", guardrail_status="PASS" if result["passed"] else "ERROR",
+           banner={"level": "neutralized" if result["passed"] else "critical", "headline": "OPERATION OMEGA: " + ("MITIGATION VERIFIED" if result["passed"] else "MITIGATION FAILED"),
+                   "detail": f"Baseline {result['baseline']['status']}, guarded {result['guarded']['status']}, p95 {result['latency']['p95_ms']} ms (budget {result['latency']['budget_ms']} ms)."},
+           omega=result)
+    return result

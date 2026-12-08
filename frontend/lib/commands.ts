@@ -93,6 +93,7 @@ export function buildCommands(): Command[] {
     { id: "scan-bert", title: "Scan Hugging Face repo bert-base-uncased", group: "Scan", run: () => { goStation("mcp-station"); void runHfScan("bert-base-uncased"); } },
     { id: "guardrail", title: "Toggle Guardrail & Activation Steering", group: "Controls", run: () => { const s = useStore.getState(); s.setGuardrail(!s.guardrailEnabled); } },
     { id: "audio", title: "Toggle audio telemetry", group: "Controls", run: toggleAudio },
+    { id: "clear-scars", title: "Clear immune memory (remove forensic scars)", group: "Controls", run: () => useStore.getState().clearScars() },
     { id: "reset", title: "Reset scene (heal all layers, clear logs)", group: "Controls", run: () => useStore.getState().resetScene() },
     { id: "export", title: "Export latest Merkle audit certificate (HTML)", group: "Export", run: () => downloadBundle("latest", "html").catch(() => useStore.getState().setError("Export failed: is the API running?")) },
     { id: "copy-snippet", title: "Copy 3-line Python interceptor snippet", group: "Export", run: () => navigator.clipboard?.writeText(agentSnippet()).catch(() => undefined) },

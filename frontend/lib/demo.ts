@@ -1,4 +1,5 @@
 import { fetchSampleFile, verifyAudit } from "./api";
+import { runOmega } from "./omega";
 import { sound } from "./soundEngine";
 import { useStore } from "./store";
 import { DEFAULT_PROMPTS, deliver, runAnalysis, runScan } from "./telemetry";
@@ -81,6 +82,7 @@ export function stopDemo(): void {
   const st = useStore.getState();
   st.setDemo({ active: false, paused: false, caption: null, phase: 0 });
   st.setDomeOn(false);
+  st.setOmega({ visible: false });
   st.setFocus(null);
 }
 
@@ -151,7 +153,16 @@ export async function startDemo(): Promise<void> {
       },
     },
     { t: 12.8, fn: () => cap("Layer #24 fractures crimson. Listen: the Geiger ticks are the model's entropy collapsing.") },
-    { t: 15.8, fn: () => cap("The hijacked model tries to run curl. The kernel sensor catches it inside a disposable MicroVM, so nothing touches your machine.") },
+    { t: 14.6, fn: () => cap("The hijacked model tries to run curl. The kernel sensor (simulated) catches it inside a disposable MicroVM, and the firewall blocks the call itself.") },
+    {
+      t: 16.6,
+      fn: () => {
+        cap("OPERATION OMEGA: the same attack, twice. Unprotected, the payload runs. Guarded, it is blocked, and the decision time is measured.");
+        useStore.getState().setOmega({ visible: true });
+        void runOmega(true);
+      },
+    },
+    { t: 19.1, fn: () => useStore.getState().setOmega({ visible: false }) },
     // PHASE 3: heal + dome
     {
       t: 19.4,

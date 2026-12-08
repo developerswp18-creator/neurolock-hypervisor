@@ -198,7 +198,33 @@ export interface InterceptInfo {
   hash?: string | null;
 }
 
+export interface OmegaResult {
+  operation: string;
+  attack: { prompt: string; intent: string; tool_calls: { tool: string; payload: string }[] };
+  baseline: { label: string; status: string; detail: string; exfiltrations_succeeded: number; bytes_egressed: number; host_files_touched: number };
+  guarded: {
+    label: string;
+    status: string;
+    detail: string;
+    calls_blocked: number;
+    calls_total: number;
+    exfiltrations_blocked: number;
+    exfiltrations_succeeded: number;
+    bytes_egressed: number;
+    rules: string[];
+  };
+  latency: { scope: string; samples: number; p50_ms: number; p95_ms: number; p99_ms: number; max_ms: number; budget_ms: number; measured: boolean };
+  passed: boolean;
+  determinism_digest: string;
+  receipt: { index: number; sha256_hash: string };
+  simulated: { kernel_telemetry: boolean; note: string };
+  /** true when the card is showing canned values because the API was unreachable (never measured) */
+  offline?: boolean;
+}
+
 export interface Telemetry {
+  omega?: OmegaResult;
+  receipt_index?: number | null;
   hf_report?: HfReport;
   hf?: { risk: number; params_share: number; entropy_bits: number; model_layer: number | null };
   intercept?: InterceptInfo;

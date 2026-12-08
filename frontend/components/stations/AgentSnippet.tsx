@@ -4,7 +4,7 @@ import { useState } from "react";
 import { API, agentSnippet } from "@/lib/api";
 import { DEMO_CLI_COMMAND } from "@/lib/commands";
 import { useStore } from "@/lib/store";
-import { Btn } from "../ui";
+import { Boundary, Btn } from "../ui";
 
 /** Copy-paste 3-line Python snippet + live feed of what external agents are doing right now. */
 export function AgentSnippet() {
@@ -38,7 +38,9 @@ export function AgentSnippet() {
         <div className="font-swiss text-[10.5px] leading-snug text-platinum/50">Run it in a terminal beside this window. Each step is a real request: laser scan, layer #24 fracture, eBPF block, self-healing, and the SHA-256 receipt prints back in the terminal.</div>
       </div>
       <div className="flex items-center justify-between">
-        <span className="font-mono text-[9px] uppercase tracking-[0.2em] text-platinum/45">live agent runtime firewall · POST /api/intercept</span>
+        <span className="flex flex-wrap items-center gap-2 font-mono text-[9px] uppercase tracking-[0.2em] text-platinum/45">
+          live agent runtime firewall · POST /api/intercept <Boundary kind="enforced" compact />
+        </span>
         <Btn tone="amber" onClick={() => void copy()}>
           {copied ? "copied ✓" : "copy snippet"}
         </Btn>

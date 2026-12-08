@@ -120,3 +120,21 @@ NeuroLock is an autonomous neural immune system and zero-trust AI hypervisor. It
 
 ## R22 Terminal-to-browser demo
 1. `backend/demo_cli.py` (stdlib only) sends real requests to `/api/intercept`; each blocked step streams laser scan, layer #24 fracture, eBPF block and healing to the browser; the CLI prints each Merkle receipt and verifies the chain.
+
+---
+
+# v3.2 additions (forensic proof and instrument rigor)
+
+## R23 Historical forensic scar
+1. A layer healed by steering retains a subtle amber/cyan fracture line and an immune marker; scars persist across `reset scene` until cleared explicitly.
+
+## R24 Interactive integrity verifier
+1. `[ verify integrity ]` recomputes `h_i = SHA256(event_i || h_(i-1))` and the Merkle root in the browser and compares the root with the server's.
+2. `[ test tamper detection ]` mutates one field in a client-side copy and reports `TAMPER DETECTED — HASH MISMATCH AT NODE #nn`; the real chain is never changed.
+
+## R25 Honest telemetry boundaries and Operation Omega
+1. Streams are labelled `ENFORCED (APP/MCP BOUNDARY)`, `SIMULATED (KERNEL/eBPF TELEMETRY)` or `MEASURED (STATIC ANALYSIS)` with hover definitions.
+2. Operation Omega compares an unprotected baseline with the guarded pipeline on the same attack; decisions are deterministic and the p95 policy latency is measured, never hard-coded.
+
+## R26 Visual restraint
+1. Crimson is reserved for active fractures, compromise and tamper alerts; geometry is square, numerals tabular, tooltips are hairline-bordered instrument tooltips rendered through a portal.
